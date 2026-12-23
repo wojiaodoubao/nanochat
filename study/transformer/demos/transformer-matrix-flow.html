@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Transformer 矩阵流水线</title>
+<style>
+:root{color-scheme:light;--paper:#edf2f8;--white:#fcfdff;--ink:#122742;--muted:#435b76;--line:#c9d5e5;--blue:#234898;--light:#dce8ff;--rail:#142b4c;--wire:#6a89b9;--mono:ui-monospace,monospace;--sans:system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 var(--sans)}main{max-width:1230px;margin:auto;padding:30px clamp(12px,4vw,44px) 36px}h1,h2,h3,h4,p,figure{margin:0}p{max-width:68ch}a{color:var(--blue);text-underline-offset:3px}button{font:inherit;color:inherit;cursor:pointer}a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:3px}button[aria-pressed=true]{background:var(--light);border-color:var(--blue);font-weight:720}
+.hero h1{font-size:clamp(28px,5.2vw,56px);line-height:1.12;letter-spacing:-.035em}.hero p{margin-top:8px;color:var(--muted)}.toolbar{margin:17px 0 13px;display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}.tokens{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.tokens>span{color:var(--muted);font-size:13px;margin-right:3px}.tokens button,.utility{background:var(--white);border:1px solid var(--line);border-radius:5px;min-height:36px;padding:4px 8px}.tokens button[aria-pressed=true]{background:var(--light);border-color:var(--blue)}.tokens button:hover,.utility:hover{border-color:var(--blue)}.utility{font-size:13px}.utility .end{font-variant-numeric:tabular-nums}
+.layout{display:grid;grid-template-columns:minmax(200px,235px) minmax(0,1fr);gap:14px;align-items:start}.route{position:sticky;top:12px;background:var(--rail);color:#eef4ff;border-radius:13px;padding:13px;min-width:0}.route h2{font-size:16px}.route p,.route small{font-size:12px;color:#d0dff7}.route a{display:block;text-align:center;background:#213c64;border:1px solid #49678f;border-radius:4px;color:#eef4ff;font-size:12px;text-decoration:none;padding:3px 4px;line-height:1.35}.route a:hover,.route a:focus-visible{background:#dce8ff;color:var(--ink);outline-color:#dce8ff}.linkwire{height:12px;display:block;width:100%;color:var(--wire)}.linkwire path{stroke:currentColor;stroke-width:1.3;fill:none;vector-effect:non-scaling-stroke}.linkwire polygon{fill:currentColor}.route-block{border:1px solid #6180aa;border-radius:8px;padding:5px 6px 6px}.route-block b{display:block;color:#e9f2ff;font-size:12px;margin-bottom:3px}.fork{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.route-tail{margin-top:7px}.ledger{min-width:0}.station{min-width:0;background:var(--white);border:1px solid var(--line);padding:clamp(11px,2.1vw,20px);border-radius:9px;margin:0 0 10px;scroll-margin-top:10px}.station:target,.detail-head:target{outline:2px solid var(--blue);outline-offset:-2px}.station h2{font-size:clamp(17px,2.6vw,23px);line-height:1.3}.station p{margin-top:5px;color:var(--muted)}.crumb{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin-bottom:4px}.from-map{font-size:12px;color:var(--muted)}.layer-band{margin:15px 0 7px;padding:4px 0;border-bottom:2px solid var(--line);display:flex;align-items:baseline;gap:4px 13px;flex-wrap:wrap}.layer-band h2{font-size:18px}.layer-band small{color:var(--muted);font-size:13px}
+.eq-list{display:grid;gap:4px;margin:9px 0 6px}.eq{padding:5px 7px 5px 9px;border-left:3px solid var(--blue);background:#eff4fc;display:flex;align-items:baseline;justify-content:space-between;gap:0 12px;flex-wrap:wrap;overflow-wrap:anywhere}.eq code{font:650 13px/1.5 var(--mono)}.eq small{font:12px/1.5 var(--mono);color:var(--muted)}.peek{font-size:13px;padding:5px 7px;background:#f3f7fd;border-radius:5px}.peek code,.note code{font-family:var(--mono);overflow-wrap:anywhere}.note,.legend{font-size:13px}.legend{margin:0 0 10px;padding:8px 10px;border:1px solid var(--line);background:#f7faff;border-radius:7px;color:var(--muted)}
+details{border-top:1px solid var(--line);margin-top:8px}summary{cursor:pointer;color:var(--blue);font-weight:670;padding:6px 1px 1px}.detail-head{padding:0 3px;scroll-margin-top:9px}.detail-head h3,.details-body h3{font-size:15px;margin:5px 0 0}.detail-head+.detail-head{border-top:1px solid var(--line);margin-top:9px}.matrix-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin:5px 0 8px}.op{font:650 14px var(--mono);color:var(--muted)}.matrix{display:inline-block;min-width:0;max-width:100%}.matrix figcaption{margin:0 0 2px;font-size:12px;font-weight:700}.matrix figcaption small{margin-left:4px;font:11px var(--mono);color:var(--muted)}.bracket{border-inline:1px solid #7890b0;padding:0 3px}.grid{text-align:center;border-spacing:2px;table-layout:fixed;font:11px/1.2 var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}.grid td,.grid th{min-width:31px;padding:3px 2px}.grid td{background:#f0f4fb}.grid th{font:600 11px/1.2 var(--sans);color:var(--muted)}.grid .row-name{min-width:36px}.grid .block-cell{background:repeating-linear-gradient(135deg,#f8faff,#f8faff 4px,#e0e8f5 4px,#e0e8f5 5px);font-weight:650}.grid .chosen td:not(.block-cell){background:var(--light)}.grid .chosen th{font-weight:800;color:var(--blue)}.grid .winner{outline:1px solid var(--blue);outline-offset:-1px;font-weight:800}.route-sheet{margin-top:4px}.transition{font-size:13px;padding:5px 9px;border-left:2px solid var(--wire);margin:0 0 8px 8px;color:var(--muted)}.final-box{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 12px;border-top:1px solid var(--line);margin-top:9px;padding-top:7px;color:var(--muted)}.final-box strong{font-size:23px;color:var(--blue)}.footer{font-size:13px;color:var(--muted);margin-top:4px}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:760px){main{padding-top:20px}.layout{grid-template-columns:minmax(0,1fr)}.route{position:static}.route-sheet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.route-sheet>.route-end{grid-column:span 2}.route-sheet>.linkwire{display:none}.route h2{font-size:15px}.route a{font-size:11px}.route p{margin-bottom:5px}}
+@media(max-width:365px){.station{padding:9px}.grid{border-spacing:1px}.grid td,.grid th{font-size:10px;min-width:26px;padding-inline:1px}.grid .row-name{min-width:28px}.tokens button,.utility{padding-inline:6px}.eq code,.eq small{font-size:11px}}
+@media(forced-colors:active){.grid .chosen td{outline:1px solid Highlight;outline-offset:-1px}.grid .block-cell{border:1px dashed CanvasText}.grid .winner{outline:2px solid Highlight}}
+</style>
+</head>
+<body>
+<main>
+<header class="hero"><h1>Transformer 矩阵流水线</h1><p>从查表后的词嵌入矩阵出发，经过两层 Transformer，每层有两个注意力头，一直算到词表概率。导航图中的节点对应<a href="transformer-matrix-lab.html">「拆开 Transformer」</a>；右侧每站先看算式，再展开看实际矩阵。</p></header>
+<noscript><p>请启用 JavaScript 后重新打开。所有矩阵都在本地计算，不需要联网。</p></noscript>
+<div class="toolbar"><div class="tokens" role="group" aria-label="选择要追踪的查询位置"><span aria-hidden="true">追踪矩阵行</span><button type="button" data-row="0">1 法国</button><button type="button" data-row="1">2 的</button><button type="button" data-row="2">3 首都</button><button type="button" data-row="3">4 是</button></div><button type="button" class="utility" id="detail-toggle">展开全部数值</button></div>
+<span id="status" role="status" class="visually-hidden"></span>
+<div class="layout">
+<nav class="route" aria-labelledby="route-title"><h2 id="route-title">从上到下的数据路径</h2><p>点节点，跳到相应的矩阵式。</p><div class="route-sheet" id="route-sheet"></div></nav>
+<div class="ledger"><p class="legend">形状按「行 × 列」写。隐藏状态的每一行是一个 token；注意力分数的列是<strong>键位置</strong>，最终分数的列是<strong>词表候选</strong>。线性部分用矩阵乘法，掩码、softmax、激活、拼接和相加则是别的运算，不能合成一张固定的乘法矩阵。</p><div id="ledger"></div></div>
+</div>
+<p class="footer">与原图使用同一组合成参数，省略归一化；第 1、2 层共用玩具模型里的输出投影和 MLP 参数，Q/K/V 投影不同。显示的小数有舍入，模型内部用未舍入值继续计算。</p>
+</main>
+<script>
+'use strict';
+const tokens=['法国','的','首都','是'];
+const vocab=['法国','的','首都','是','巴黎','东京'];
+const E=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+const P=tokens.map((_,i)=>[i*.10,0,0,i*.05]);
+const qkvWeights=[
+  [
+    {Q:[[1,0],[0,1],[.5,.5],[0,-.5]],K:[[1,0],[0,.5],[1,1],[0,1]],V:[[1,0],[0,1],[.5,.5],[0,1]]},
+    {Q:[[0,.5],[1,0],[0,1],[.5,.5]],K:[[0,1],[1,0],[.5,1],[1,-.5]],V:[[0,1],[1,0],[0,.5],[.5,0]]}
+  ],[
+    {Q:[[.5,0],[0,1],[.5,.5],[0,-.5]],K:[[1,.5],[0,.5],[1,1],[-.5,1]],V:[[1,.5],[0,1],[.5,0],[0,1]]},
+    {Q:[[0,1],[.5,0],[0,1],[.5,.5]],K:[[0,1],[1,.5],[.5,.5],[1,-.5]],V:[[0,1],[1,0],[.5,.5],[.5,0]]}
+  ]
+];
+const WO=[[.20,0,.05,0],[0,.20,0,.05],[.10,0,.20,0],[0,.10,0,.20]];
+const W1=[[1,0,0,0,1,0],[0,1,0,0,-1,0],[0,0,1,0,0,1],[0,0,0,1,0,-1]];
+const W2=[[.10,0,0,0],[0,.10,0,0],[0,0,.10,0],[0,0,0,.10],[.05,0,.05,0],[0,.05,0,.05]];
+const WLM=[[-.4,3,0,0,0,-.3],[-.4,0,3,0,0,.25],[-.4,0,0,3,0,.2],[-.4,0,0,0,3,.7]];
+const BLM=[0,0,0,0,0,-.4];
+const seq=n=>Array.from({length:n},(_,i)=>i);
+const transpose=a=>a[0].map((_,j)=>a.map(r=>r[j]));
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
+const multiply=(a,b)=>{const cols=transpose(b);return a.map(row=>cols.map(col=>dot(row,col)));};
+const add=(a,b)=>a.map((r,i)=>r.map((x,j)=>x+b[i][j]));
+function softmax(row){
+  const peak=Math.max(...row), exps=row.map(x=>Math.exp(x-peak));
+  const total=exps.reduce((s,x)=>s+x,0);
+  return exps.map(x=>x/total);
+}
+function runNetwork(){
+  const M=tokens.map((_,i)=>tokens.map((_,j)=>j>i?-Infinity:0));
+  const H0=add(E,P);
+  let H=H0;
+  const blocks=qkvWeights.map(weights=>{
+    const heads=weights.map(w=>{
+      const Q=multiply(H,w.Q), K=multiply(H,w.K), V=multiply(H,w.V);
+      const S=multiply(Q,transpose(K)).map(r=>r.map(x=>x/Math.sqrt(K[0].length)));
+      const masked=add(S,M), A=masked.map(softmax), O=multiply(A,V);
+      return {Q,K,V,S,masked,A,O};
+    });
+    const C=H.map((_,i)=>heads.flatMap(h=>h.O[i]));
+    const attn=multiply(C,WO), R=add(H,attn);
+    const U=multiply(R,W1), G=U.map(r=>r.map(x=>Math.max(0,x)));
+    const F=multiply(G,W2), out=add(R,F);
+    const result={H,heads,C,attn,R,U,G,F,out};
+    H=out;
+    return result;
+  });
+  const logits=multiply(H,WLM).map(r=>r.map((x,j)=>x+BLM[j]));
+  const probs=logits.map(softmax);
+  return {M,H0,blocks,H,logits,probs};
+}
+const model=runNetwork();
+const fmt=x=>x===-Infinity?'−∞':String(+x.toFixed(3));
+const pct=x=>`${+(x*100).toFixed(2)}%`;
+const vec=(row,f=fmt)=>`[${row.map(f).join(', ')}]`;
+const best=r=>r.indexOf(Math.max(...r));
+const $=id=>document.getElementById(id);
+let selected=3;
+const traces=new Map();
+const trace=(id,fn)=>{traces.set(id,fn);return `<p class="peek" id="${id}"></p>`;};
+const op=s=>`<span class="op" aria-hidden="true">${s}</span>`;
+const line=(...items)=>`<div class="matrix-row">${items.join('')}</div>`;
+const notes=s=>`<p class="note">${s}</p>`;
+const equations=(...rows)=>`<div class="eq-list">${rows.map(([s,d])=>`<div class="eq"><code>${s}</code><small>${d}</small></div>`).join('')}</div>`;
+const details=(label,content,attrs='')=>`<details ${attrs}><summary>${label}</summary><div class="details-body">${content}</div></details>`;
+function mat(name,values,opt={}){
+  const {rows,cols,positions=false,format=fmt,mask=false,markWinner=false}=opt;
+  const header=cols?`<thead><tr>${rows?'<th aria-label="行标签"></th>':''}${cols.map(t=>`<th scope="col">${t}</th>`).join('')}</tr></thead>`:'';
+  return `<figure class="matrix"><figcaption>${name}<small>${values.length} × ${values[0].length}</small></figcaption><div class="bracket"><table class="grid" aria-label="${name} 矩阵">${header}<tbody>${values.map((row,i)=>`<tr${positions?` data-token-row="${i}"`:''}>${rows?`<th scope="row" class="row-name">${rows[i]}</th>`:''}${row.map((v,j)=>{
+    const blocked=mask&&j>i, win=markWinner&&j===best(row);
+    return `<td${blocked?' class="block-cell" title="未来位置，被掩码屏蔽"':win?' class="winner" title="这一行的最高概率"':''}>${format(v)}</td>`;
+  }).join('')}</tr>`).join('')}</tbody></table></div></figure>`;
+}
+const tokenMat=(name,data,opt={})=>mat(name,data,{rows:tokens,positions:true,...opt});
+const station=(id,map,title,inside)=>`<section class="station" id="${id}" aria-labelledby="${id}-title"><div class="crumb"><h2 id="${id}-title">${title}</h2><span class="from-map">原图节点：${map}</span></div>${inside}</section>`;
+const normalWire='<svg class="linkwire" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><path d="M100 0 V8"/><polygon points="96,7 104,7 100,12"/></svg>';
+const forkWire=merge=>`<svg class="linkwire" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><path d="${merge?'M50 0 V5 H150 V0 M100 5 V8':'M100 0 V5 M50 12 V5 H150 V12'}"/>${merge?'<polygon points="96,7 104,7 100,12"/>':''}</svg>`;
+const routeLink=(id,label)=>`<a href="#${id}">${label}</a>`;
+const routeBlock=l=>`<div class="route-block"><b>第 ${l} 层</b>${routeLink(`l${l}-projection`,'Q、K、V 投影')}${forkWire(false)}<div class="fork">${routeLink(`l${l}-h1`,'头 1<br>掩码注意力')}${routeLink(`l${l}-h2`,'头 2<br>掩码注意力')}</div>${forkWire(true)}${routeLink(`l${l}-merge`,'拼接、投影 + 残差')}${normalWire}${routeLink(`l${l}-mlp`,'MLP + 残差')}</div>`;
+$('route-sheet').innerHTML=`<div class="route-end">${routeLink('input','词嵌入 + 位置向量')}</div>${normalWire}${routeBlock(1)}${normalWire}${routeBlock(2)}${normalWire}<div class="route-end">${routeLink('lm','LM head → 词表概率')}</div>`;
+
+function embedStation(){
+  return station('input','词嵌入 + 位置向量','起点：词嵌入矩阵 E',`<p>查表已经完成：<strong>每行一个 token，列是这个 token 向量的维度</strong>。原图第一格把位置矩阵 P 加到 E 上，这里是逐元素相加，不是乘法。</p>`+equations(['H₀ = E + P','4×4 + 4×4 → 4×4'])+trace('input-peek',i=>`「${tokens[i]}」：<code>${vec(E[i])} + ${vec(P[i])} ≈ ${vec(model.H0[i])}</code>`)+details('查看 E、P 和送进第 1 层的 H₀',line(tokenMat('词嵌入 E',E),op('+'),tokenMat('位置 P',P),op('='),tokenMat('H₀',model.H0)),'open'));
+}
+function layerStations(b,index){
+  const l=index+1, id=`l${l}`, input=l===1?'H₀':'H₁', output=l===1?'H₁':'H_final';
+  const projection=station(`${id}-projection`,'Q、K、V 投影',`${l}.1　为每个头准备 Q、K、V`,`<p>同一个输入 <code>${input}</code> 送进两个头；每个头用自己的三个参数矩阵，所有 token 行共用该头的参数。</p>`+equations(['Qₕ = H_in × W_Q,ₕ','4×4 · 4×2 → 4×2'],['Kₕ = H_in × W_K,ₕ','4×4 · 4×2 → 4×2'],['Vₕ = H_in × W_V,ₕ','4×4 · 4×2 → 4×2'])+notes(`本层的 <code>H_in = ${input}</code>；下标 h 是头的编号，不是 token 行。`)+trace(`${id}-project-peek`,i=>`头 1 的「${tokens[i]}」：<code>Q = ${vec(b.heads[0].Q[i])}，K = ${vec(b.heads[0].K[i])}，V = ${vec(b.heads[0].V[i])}</code>`)+details('查看两头的参数与 Q／K／V 矩阵',b.heads.map((h,j)=>`<div class="detail-head"><h3>头 ${j+1}</h3>${['Q','K','V'].map(key=>line(tokenMat(input,b.H),op('×'),mat(`W_${key}`,qkvWeights[index][j][key]),op('='),tokenMat(key,h[key]))).join('')}</div>`).join('')));
+  const att=station(`${id}-attention`,'头 1 和头 2 的掩码注意力',`${l}.2　每个头独立打分，再汇总 V`,`<p>一行 Q 和所有 K 点积，得到这个查询位置的分数。因果掩码把未来位置挡掉，再逐行做 softmax：一行的权重总和是 100%。最后，用权重对 V 加权求和。</p>`+equations(['Sₕ = (Qₕ × Kₕᵀ) / √2','(4×2 · 2×4) → 4×4'],['Aₕ = softmax(Sₕ + M)，逐行','4×4 → 4×4'],['Oₕ = Aₕ × Vₕ','4×4 · 4×2 → 4×2'])+notes('分数表和权重表的列都是键位置。M 在未来位置填 −∞，所以那些格子变成零权重；除以 √2 是因为这个例子每个键有 2 维。')+b.heads.map((h,j)=>details(`查看头 ${j+1}：打分、加掩码、归一化、乘 V`,trace(`${id}-h${j+1}-peek`,i=>`「${tokens[i]}」给四个位置的权重：<code>${vec(h.A[i],pct)}</code>；加权后的输出：<code>${vec(h.O[i])}</code>`)+`<h3>Q 乘转置后的 K，再除以 √2</h3>${line(tokenMat('Q',h.Q),op('×'),mat('Kᵀ',transpose(h.K),{cols:tokens}),op('再缩放 →'),tokenMat('S',h.S,{cols:tokens}))}<h3>加掩码再逐行做 softmax</h3>${line(tokenMat('S',h.S,{cols:tokens}),op('+'),mat('M',model.M,{rows:tokens,cols:tokens,mask:true}),op('='),tokenMat('S + M',h.masked,{cols:tokens,mask:true}),op('softmax →'),tokenMat('A',h.A,{cols:tokens,mask:true,format:pct}))}<h3>对 V 加权求和</h3>${line(tokenMat('A',h.A,{cols:tokens,format:pct}),op('×'),tokenMat('V',h.V),op('='),tokenMat('O',h.O))}`,`class="detail-head" id="${id}-h${j+1}"`)).join(''));
+  const merge=station(`${id}-merge`,'拼接、投影 + 残差',`${l}.3　合并两头，把结果加回本层输入`,`<p>两个头的结果按位置横向拼接。乘 W_O 才把两头的特征混合起来；然后把 <code>${input}</code> 直接加回，得到 R。</p>`+equations(['C = [O₁ ∣ O₂]','4×2 与 4×2 横拼 → 4×4'],['Δ_attn = C × W_O','4×4 · 4×4 → 4×4'],[`R = ${input} + Δ_attn`,'4×4 + 4×4 → 4×4'])+trace(`${id}-merge-peek`,i=>`「${tokens[i]}」的残差相加：<code>${vec(b.H[i])} + ${vec(b.attn[i])} ≈ ${vec(b.R[i])}</code>`)+details('查看拼接、W_O 和第一条残差',line(tokenMat('O₁',b.heads[0].O),op('横拼'),tokenMat('O₂',b.heads[1].O),op('→'),tokenMat('C',b.C))+line(tokenMat('C',b.C),op('×'),mat('W_O',WO),op('='),tokenMat('Δ_attn',b.attn))+line(tokenMat(input,b.H),op('+'),tokenMat('Δ_attn',b.attn),op('='),tokenMat('R',b.R))));
+  const mlp=station(`${id}-mlp`,'MLP + 残差',`${l}.4　逐行升维、激活、降维`,`<p>W₁ 把每行的特征从 4 维扩到 6 维；ReLU 逐格把负数变成 0；W₂ 再把 6 维组合回 4 维。加回的是 <strong>MLP 的输入 R</strong>，不是本层最初的输入。</p>`+equations(['U = R × W₁','4×4 · 4×6 → 4×6'],['G = ReLU(U)','4×6 → 4×6'],['Δ_ffn = G × W₂','4×6 · 6×4 → 4×4'],[`${output} = R + Δ_ffn`,'4×4 + 4×4 → 4×4'])+trace(`${id}-mlp-peek`,i=>`「${tokens[i]}」的本层输出：<code>${vec(b.R[i])} + ${vec(b.F[i])} ≈ ${vec(b.out[i])}</code>`)+details('查看扩维、激活、降维与第二条残差',line(tokenMat('R',b.R),op('×'),mat('W₁',W1),op('='),tokenMat('U',b.U))+line(tokenMat('U',b.U),op('ReLU →'),tokenMat('G',b.G))+line(tokenMat('G',b.G),op('×'),mat('W₂',W2),op('='),tokenMat('Δ_ffn',b.F))+line(tokenMat('R',b.R),op('+'),tokenMat('Δ_ffn',b.F),op('='),tokenMat(output,b.out))));
+  return `<div class="layer-band"><h2>第 ${l} 层</h2><small>${input} 作为输入，输出 ${output}；行数不变</small></div>${projection}${att}${merge}${mlp}<p class="transition">${l===1?'H₁ 就是第 2 层的输入：向量换了，位置没换。':'H_final 接给 LM head：它是最后一层的隐藏状态，不是平方。'}</p>`;
+}
+function outputStation(){
+  const i=tokens.length-1, j=best(model.probs[i]);
+  return station('lm','LM head','最后一站：给词表中每个候选打分',`<p>用最终隐藏状态乘输出矩阵，再给每一行加同一条偏置。左边一行和右边一列点积，算出那个位置对那个候选的分数；然后在<strong>词表列之间</strong>做 softmax。</p>`+equations(['logits = H_final × W_vocab + b','4×4 · 4×6 再加偏置 → 4×6'],['概率 = softmax(logits)，逐行','4×6 → 4×6'])+trace('lm-peek',row=>`「${tokens[row]}」的最高候选是「${vocab[best(model.probs[row])]}」；「巴黎」的 logit：<code>${vec(model.H[row])} · ${vec(transpose(WLM)[4])} + ${fmt(BLM[4])} ≈ ${fmt(model.logits[row][4])}</code>。`)+details('查看词表参数、分数矩阵和概率矩阵',line(tokenMat('H_final',model.H),op('×'),mat('W_vocab',WLM,{cols:vocab}))+line(mat('偏置 b（加到每行）',[BLM],{cols:vocab}),tokenMat('logits',model.logits,{cols:vocab}))+line(tokenMat('词表概率',model.probs,{cols:vocab,format:pct,markWinner:true})))+`<div class="final-box"><span>生成只读最后一行「${tokens[i]}」；若选最高概率项：</span><strong>${vocab[j]} ${pct(model.probs[i][j])}</strong></div>`);
+}
+$('ledger').innerHTML=embedStation()+model.blocks.map(layerStations).join('')+outputStation();
+const rowButtons=[...document.querySelectorAll('[data-row]')];
+const detailItems=[...document.querySelectorAll('#ledger details')];
+function updateRow(i,announce=false){
+  selected=i;
+  for(const b of rowButtons)b.setAttribute('aria-pressed',String(Number(b.dataset.row)===selected));
+  for(const row of document.querySelectorAll('[data-token-row]'))row.classList.toggle('chosen',Number(row.dataset.tokenRow)===selected);
+  for(const [id,render] of traces)$(id).innerHTML=render(selected);
+  if(announce)$('status').textContent=`现在追踪第 ${selected+1} 行「${tokens[selected]}」。真正生成仍读最后一行。`;
+}
+function updateToggleLabel(){
+  const allOpen=detailItems.every(d=>d.open);
+  $('detail-toggle').textContent=allOpen?'收起全部数值':'展开全部数值';
+}
+for(const b of rowButtons){
+  b.addEventListener('click',()=>updateRow(Number(b.dataset.row),true));
+  b.addEventListener('keydown',e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    e.preventDefault();
+    const i=Number(b.dataset.row), next=e.key==='Home'?0:e.key==='End'?tokens.length-1:Math.max(0,Math.min(tokens.length-1,i+(e.key==='ArrowRight'?1:-1)));
+    updateRow(next,true);rowButtons[next].focus();
+  });
+}
+for(const d of detailItems)d.addEventListener('toggle',updateToggleLabel);
+$('detail-toggle').addEventListener('click',()=>{
+  const open=detailItems.some(d=>!d.open);
+  for(const details of detailItems)details.open=open;
+  updateToggleLabel();
+});
+function openLinkedDetail(){
+  const target=$(location.hash.slice(1));
+  if(target?.tagName==='DETAILS')target.open=true;
+}
+window.addEventListener('hashchange',openLinkedDetail);
+for(const link of document.querySelectorAll('#route-sheet a'))link.addEventListener('click',()=>{
+  const target=$(link.hash.slice(1));
+  if(target?.tagName==='DETAILS')target.open=true;
+});
+openLinkedDetail();updateRow(selected);
+</script>
+</body>
+</html>
