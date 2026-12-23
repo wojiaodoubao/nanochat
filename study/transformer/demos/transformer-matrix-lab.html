@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拆开 Transformer｜网络图与矩阵实算</title>
+<style>
+:root{color-scheme:light;--paper:#eff3fa;--white:#fff;--ink:#162945;--muted:#4d627d;--line:#d1dbec;--blue:#254aa8;--pale:#e7eeff;--navy:#182d50;--wire:#7290c0;--ice:#e6edfc;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace;--sans:"Avenir Next","PingFang SC",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 var(--sans)}main{max-width:1220px;margin:auto;padding:32px clamp(12px,4vw,48px) 22px}h1,h2,h3,p,figure{margin:0}p{max-width:70ch}a{color:var(--blue);text-underline-offset:3px}button{font:inherit;color:inherit;cursor:pointer}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #395fc2;outline-offset:3px}button:active{transform:translateY(1px)}
+.top{display:flex;justify-content:space-between;align-items:end;gap:12px 36px;margin-bottom:20px}.top h1{font-size:clamp(30px,5.6vw,57px);letter-spacing:-.045em;line-height:1.13;font-weight:750}.top p{margin-top:8px;color:var(--muted)}.model-spec{flex:none;border-left:2px solid var(--line);padding-left:12px;font-size:13px;color:var(--muted)}.model-spec strong{color:var(--ink);display:block;font-size:14px}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;margin:0 0 12px}.query-group,.seg{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.query-group>span{margin-right:5px;font-size:13px;color:var(--muted)}.tool-btn{padding:5px 9px;min-height:38px;background:var(--white);border:1px solid var(--line);border-radius:6px}.tool-btn[aria-pressed=true]{background:var(--pale);color:var(--blue);border-color:var(--blue);font-weight:700}.tool-btn:hover{border-color:var(--blue)}.jump{min-height:34px;font-size:13px;white-space:nowrap;display:inline-flex;align-items:center}.work{display:grid;grid-template-columns:minmax(250px,305px) minmax(0,1fr);gap:12px;align-items:start}
+.network{background:var(--navy);color:var(--ice);border-radius:18px 4px 4px 18px;padding:16px;min-width:0}.network :focus-visible{outline-color:#d9e8ff}.network h2{font-size:16px;font-weight:700}.network p{font-size:12px;margin:1px 0 10px;color:#c3d4f4}.graph{display:flex;flex-direction:column;align-items:stretch}.flow{display:block;width:100%;height:17px;color:var(--wire)}.flow.fan{height:13px}.wire{fill:none;stroke:currentColor;stroke-width:1.25;vector-effect:non-scaling-stroke}.flow polygon{fill:currentColor}.block{border:1px solid #58749f;border-radius:10px;padding:6px 8px 8px}.block+.flow{height:22px}.block.local{border-color:#99b8ec}.block-caption{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:12px;font-weight:650}.shape{font:11px var(--mono);color:#c3d4f4}.network .node{background:#243e67;border:1px solid #59749f;color:#edf3ff;padding:4px 7px;border-radius:4px;min-height:33px;width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:12px;line-height:1.35}.network .node b{font-weight:650}.network .node span{color:#d2dfff;font-size:11px}.network .node:hover{border-color:#e6edfc}.network .node[aria-current=true]{background:#dfebff;border-color:#dfebff;color:#142f62}.network .node[aria-current=true] span{color:#254577}.heads{display:grid;grid-template-columns:1fr 1fr;gap:7px}.heads .node{justify-content:center;flex-wrap:wrap;gap:1px 5px}.state-label{color:#c3d4f4;font:11px/1.5 var(--mono);text-align:center;margin-top:3px}.graph-last{margin-top:1px}
+.inspector{min-width:0;background:var(--white);border:1px solid var(--line);border-radius:4px 18px 18px 4px;padding:clamp(13px,2.8vw,27px);scroll-margin-top:10px}.inspector h2{font-size:clamp(20px,3vw,29px);line-height:1.25;letter-spacing:-.025em}.inspector h2:focus{outline:none}.context{font-size:13px;font-weight:650;color:var(--blue);margin-bottom:4px}.intro{margin-top:7px;color:var(--muted)}.formula{margin:12px 0 10px;padding:8px 9px;background:#f0f4fc;border-left:3px solid var(--blue);font:600 clamp(12px,1.65vw,15px)/1.55 var(--mono);overflow-wrap:anywhere}.seg{margin:10px 0 6px}.seg .tool-btn{font-size:13px}.axis{margin:4px 0 6px;font-size:13px;color:var(--muted)}.step-line{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:11px}.step-line>div{min-width:0;border-top:2px solid var(--line);padding:4px 3px}.step-line>div.on{border-top-color:var(--blue)}.step-line span{font-size:11px;color:var(--muted);display:block}.step-line b{font:650 clamp(13px,2.2vw,21px)/1.3 var(--mono);display:block;margin-top:2px}.trace{padding:7px 9px;margin-top:8px;background:var(--pale);border-radius:4px;font-size:14px;overflow-wrap:anywhere}.detail-note,.muted{color:var(--muted);font-size:13px}.detail-note{margin-top:8px}.math{font-family:var(--mono);overflow-wrap:anywhere}.strip-key{margin-top:2px}
+.matrices{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:10px 0}.mat-symbol{color:var(--muted);font:600 17px var(--mono)}.matrix{min-width:0;max-width:100%;display:inline-flex;flex-direction:column;align-items:stretch}.matrix figcaption{color:var(--ink);font-size:13px;font-weight:700;margin-bottom:3px}.matrix figcaption span{font:12px var(--mono);color:var(--muted);margin-left:5px}.bracket{position:relative;padding:0 5px;border-left:1.5px solid #788eaf;border-right:1.5px solid #788eaf;background:linear-gradient(#788eaf,#788eaf) left top/5px 1.5px no-repeat,linear-gradient(#788eaf,#788eaf) right top/5px 1.5px no-repeat,linear-gradient(#788eaf,#788eaf) left bottom/5px 1.5px no-repeat,linear-gradient(#788eaf,#788eaf) right bottom/5px 1.5px no-repeat}
+.grid{border-spacing:2px;width:100%;table-layout:fixed;text-align:center;font:12px/1.15 var(--mono);font-variant-numeric:tabular-nums}.grid .stub{min-width:27px;width:29px}.grid th{font:600 11px/1.25 var(--sans);color:var(--muted);padding:2px 2px}.grid td{width:clamp(28px,4.2vw,47px);height:28px;padding:3px 2px;background:#f3f6fc;overflow-wrap:anywhere}.grid tr.focus-row>td{background:#e7eeff}.grid tr.focus-row>th,.grid th.focus-col{color:var(--blue);font-weight:750}.matrix.dense{display:flex;width:min(100%,440px)}.matrix.dense .grid .stub{width:54px}.matrix.dense .grid td{height:40px;padding:0}.matrix.dense .grid th{font-size:12px}.grid .cell{font:600 clamp(11px,2vw,14px) var(--mono);width:100%;height:40px;border:1px solid transparent;background:var(--cell,#f1f5fc);color:var(--ink);border-radius:2px;padding:0;min-width:0}.grid .cell:hover,.grid .cell:focus-visible{border-color:var(--blue)}.grid .cell[aria-pressed=true]{border:2px solid var(--blue)}.grid .cell.blocked{background:repeating-linear-gradient(135deg,#f7f8fc,#f7f8fc 5px,#e8edf7 5px,#e8edf7 7px)}.grid .cell .mark{font:500 10px var(--sans);display:block;color:var(--muted)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}.explain{padding:8px 9px;border-top:2px solid var(--line);background:#f7f9fd;min-width:0}.explain h3{font-size:14px}.explain p{font-size:13px;color:var(--muted);margin-top:3px}.prob{width:100%;border-collapse:collapse;text-align:left;margin:8px 0;font-size:14px}.prob th,.prob td{padding:4px 5px;border-bottom:1px solid var(--line)}.prob td:nth-child(n+2){font-family:var(--mono)}.prob .winner{background:var(--pale);font-weight:700}.details{border-top:1px solid var(--line);margin-top:11px}.details summary{padding:7px 0;cursor:pointer;color:var(--blue);font-weight:650}.details p{margin:4px 0}.source-links{font-size:13px;color:var(--muted);margin-top:12px}.tag{font-size:12px;color:var(--muted);margin-left:4px}
+@media(max-width:790px){.work{grid-template-columns:minmax(220px,245px) minmax(0,1fr)}.network{padding:12px}.top{align-items:start}.model-spec{display:none}}
+@media(max-width:670px){main{padding-top:18px}.top{margin-bottom:13px}.toolbar{align-items:start;flex-wrap:wrap;gap:3px 9px}.query-group{gap:4px}.query-group>span{margin-right:0}.tool-btn{padding-inline:7px}.work{grid-template-columns:minmax(0,1fr)}.network,.inspector{border-radius:11px}.network{padding:11px}.graph{max-width:410px;margin:auto}.network .node{min-height:34px}.inspector{padding:12px}.grid th{padding-inline:1px}.grid .stub{min-width:23px;width:25px}.grid td{width:29px}.matrices{gap:6px}.pair{gap:5px}.explain{padding:6px}}
+@media(forced-colors:active){.grid .cell.blocked{border-style:dashed}.grid .cell[aria-pressed=true],.tool-btn[aria-pressed=true]{border:2px solid Highlight}.network .node[aria-current=true]{border:2px solid Highlight}}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><div><h1>拆开 Transformer</h1><p>沿网络图追踪「法国 / 的 / 首都 / 是」。点开一个部件，就能看到它怎样把输入矩阵变成输出矩阵。</p></div><div class="model-spec"><strong>手算模型</strong>4 个位置 × 4 维 · 2 层 × 2 头</div></header>
+<noscript><p>请用启用了 JavaScript 的浏览器打开。页面在本地计算，不需要联网。</p></noscript>
+<div class="toolbar"><div class="query-group" id="queries" role="group" aria-label="选择要跟踪的查询位置"><span aria-hidden="true">跟踪位置</span><button type="button" class="tool-btn" data-query="0">1 法国</button><button type="button" class="tool-btn" data-query="1">2 的</button><button type="button" class="tool-btn" data-query="2">3 首都</button><button type="button" class="tool-btn" data-query="3">4 是</button></div><a class="jump" href="#inspect" id="open-mask">直接看因果掩码 ↓</a></div>
+<div class="work">
+  <aside class="network" aria-labelledby="net-title"><h2 id="net-title">生成式 Transformer</h2><p>从上往下读。细线是数据路径，描边框是一层。</p><div class="graph" id="graph"></div><details style="margin-top:8px;font-size:12px"><summary>100 个 token，输出几行？</summary><p>整段前向时，每层都是 100 行进、100 行出。头和 MLP 可以改变中间的特征维度，但不会合并或新增 token 位置。用 KV 缓存逐 token 生成时，这一步只新算新增位置的一行。</p></details></aside>
+  <section class="inspector" id="inspect" aria-labelledby="stage-title"><div class="context" id="stage-context"></div><h2 id="stage-title" tabindex="-1"></h2><div id="stage-body"></div><span id="announce" role="status" aria-live="polite" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></span></section>
+</div>
+<footer class="source-links">教学模型：参数手设，省略归一化；每个词在示例里当一个 token。<a href="https://arxiv.org/abs/1706.03762">原版 Transformer（§3.5）</a> · <a href="https://arxiv.org/abs/2104.09864">RoPE 原论文</a></footer>
+</main>
+<script>
+'use strict';
+const tokens=['法国','的','首都','是'];
+const vocab=['法国','的','首都','是','巴黎','东京'];
+const E=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+const P=tokens.map((_,i)=>[i*.10,0,0,i*.05]);
+const qkvWeights=[
+  [
+    {Q:[[1,0],[0,1],[.5,.5],[0,-.5]],K:[[1,0],[0,.5],[1,1],[0,1]],V:[[1,0],[0,1],[.5,.5],[0,1]]},
+    {Q:[[0,.5],[1,0],[0,1],[.5,.5]],K:[[0,1],[1,0],[.5,1],[1,-.5]],V:[[0,1],[1,0],[0,.5],[.5,0]]}
+  ],[
+    {Q:[[.5,0],[0,1],[.5,.5],[0,-.5]],K:[[1,.5],[0,.5],[1,1],[-.5,1]],V:[[1,.5],[0,1],[.5,0],[0,1]]},
+    {Q:[[0,1],[.5,0],[0,1],[.5,.5]],K:[[0,1],[1,.5],[.5,.5],[1,-.5]],V:[[0,1],[1,0],[.5,.5],[.5,0]]}
+  ]
+];
+const WO=[[.20,0,.05,0],[0,.20,0,.05],[.10,0,.20,0],[0,.10,0,.20]];
+const W1=[[1,0,0,0,1,0],[0,1,0,0,-1,0],[0,0,1,0,0,1],[0,0,0,1,0,-1]];
+const W2=[[.10,0,0,0],[0,.10,0,0],[0,0,.10,0],[0,0,0,.10],[.05,0,.05,0],[0,.05,0,.05]];
+const WLM=[[-.4,3,0,0,0,-.3],[-.4,0,3,0,0,.25],[-.4,0,0,3,0,.2],[-.4,0,0,0,3,.7]];
+const BLM=[0,0,0,0,0,-.4];
+const N=tokens.length;
+const D=2;
+const seq=n=>Array.from({length:n},(_,i)=>i);
+const T=a=>a[0].map((_,i)=>a.map(r=>r[i]));
+const dot=(x,y)=>x.reduce((s,v,i)=>s+v*y[i],0);
+const times=(a,b)=>{const cols=T(b);return a.map(r=>cols.map(c=>dot(r,c)));};
+const plus=(a,b)=>a.map((r,i)=>r.map((v,j)=>v+b[i][j]));
+function softmax(row){const m=Math.max(...row);const e=row.map(v=>Math.exp(v-m));const s=e.reduce((a,b)=>a+b,0);return e.map(v=>v/s);}
+function runNetwork(){
+  const M=seq(N).map(i=>seq(N).map(j=>j>i?-Infinity:0));
+  const H0=plus(E,P);
+  let H=H0;
+  const blocks=qkvWeights.map(params=>{
+    const heads=params.map(w=>{
+      const Q=times(H,w.Q), K=times(H,w.K), V=times(H,w.V);
+      const S=times(Q,T(K)).map(r=>r.map(v=>v/Math.sqrt(D)));
+      const masked=plus(S,M), A=masked.map(softmax), O=times(A,V);
+      return {Q,K,V,S,masked,A,O};
+    });
+    const C=H.map((_,i)=>heads.flatMap(h=>h.O[i]));
+    const attn=times(C,WO), R=plus(H,attn);
+    const U=times(R,W1), G=U.map(r=>r.map(v=>Math.max(0,v)));
+    const F=times(G,W2), out=plus(R,F);
+    const result={H,heads,C,attn,R,U,G,F,out};
+    H=out;
+    return result;
+  });
+  const logits=times(H,WLM).map(r=>r.map((v,j)=>v+BLM[j]));
+  const probs=logits.map(softmax);
+  return {M,H0,blocks,H,logits,probs};
+}
+const model=runNetwork();
+const fmt=n=>n===-Infinity?'−∞':String(+n.toFixed(3));
+const pct=n=>`${+(100*n).toFixed(2)}%`;
+const vec=r=>`[${r.map(fmt).join(', ')}]`;
+const best=p=>p.indexOf(Math.max(...p));
+const $=id=>document.getElementById(id);
+const state={stage:'attention',layer:0,head:0,query:1,key:2,projection:'Q',matrix:'masked',term:4};
+const labels={E:'嵌入与位置向量',projection:'Q、K、V 投影',attention:'因果掩码怎样进入矩阵',merge:'合并多头，再走残差',mlp:'MLP 只在每一行内部工作',lm:'LM head：隐藏状态 → 词表分数'};
+const enable=(k,v)=>String(state[k]===v);
+const flow=`<svg class="flow" viewBox="0 0 240 17" preserveAspectRatio="none" aria-hidden="true"><path class="wire" d="M120 0 V12"/><polygon points="116,11 124,11 120,16"/></svg>`;
+const fan=(up=false)=>`<svg class="flow fan" viewBox="0 0 240 13" preserveAspectRatio="none" aria-hidden="true"><path class="wire" d="${up?'M60 0 V5 H180 V0 M120 5 V12':'M120 0 V6 M60 12 V6 H180 V12'}"/></svg>`;
+const graphNode=(stage,l,h,text,tag)=>`<button type="button" class="node" data-stage="${stage}" ${l==null?'':`data-layer="${l}"`} ${h==null?'':`data-head="${h}"`}> <b>${text}</b><span>${tag}</span></button>`;
+$('graph').innerHTML=graphNode('E',null,null,'词嵌入 + 位置向量','H⁰')+flow+[0,1].map(l=>`<div class="block" data-block="${l}"><div class="block-caption"><span>第 ${l+1} 层</span><span class="shape">4 行 × 4 维</span></div>${graphNode('projection',l,null,'Q、K、V 投影','每个头各一套')}${fan()}<div class="heads">${[0,1].map(h=>graphNode('attention',l,h,`头 ${h+1}`,'掩码注意力')).join('')}</div>${fan(true)}${graphNode('merge',l,null,'拼接、投影 + 残差','R')}${flow}${graphNode('mlp',l,null,'MLP + 残差',l===0?'H¹':'H_final')}</div>${flow}`).join('')+`<div class="graph-last">${graphNode('lm',null,null,'LM head','词表概率')}<div class="state-label">生成时只读最后一行</div></div>`;
+function matrix(name,data,opt={}){
+  const {rows,cols,highlight=-1,format=fmt,active=false,mask=false,bars=false,hot=-1}=opt;
+  const headers=cols?`<thead><tr>${rows?'<th class="stub" aria-label="行标签"></th>':''}${cols.map((c,j)=>`<th scope="col" class="${j===hot?'focus-col':''}">${c}</th>`).join('')}</tr></thead>`:'';
+  return `<figure class="matrix${active?' dense':''}"><figcaption>${name}<span>${data.length} × ${data[0].length}</span></figcaption><div class="bracket"><table class="grid" aria-label="${name} 矩阵">${headers}<tbody>${data.map((r,i)=>`<tr class="${highlight===i?'focus-row':''}">${rows?`<th class="stub" scope="row">${rows[i]}</th>`:''}${r.map((v,j)=>{
+    if(!active)return `<td${j===hot?' style="outline:1px solid #8aa6df;outline-offset:-1px"':''}>${format(v)}</td>`;
+    const blocked=mask&&j>i;
+    const text=format(v);
+    const label=`${tokens[i]}查询${tokens[j]}：${text}${blocked?'，因果掩码屏蔽':''}`;
+    const tint=bars&&!blocked?` style="--cell:color-mix(in srgb,#9cb9f1 ${Math.round(v*100)}%,#f3f6fc)"`:'';
+    return `<td><button type="button" class="cell${blocked?' blocked':''}" data-cell="${i},${j}" aria-label="${label}" title="${label}" aria-pressed="${i===state.query&&j===state.key}"${tint}>${text}${blocked?'<small class="mark">屏蔽</small>':''}</button></td>`;
+  }).join('')}</tr>`).join('')}</tbody></table></div></figure>`;
+}
+const mainMatrix=(name,data,opt={})=>matrix(name,data,{rows:tokens,highlight:state.query,...opt});
+const math=text=>`<p class="formula">${text}</p>`;
+const intro=text=>`<p class="intro">${text}</p>`;
+const note=text=>`<p class="detail-note">${text}</p>`;
+const details=(title,body)=>`<details class="details"><summary>${title}</summary>${body}</details>`;
+const matline=(...body)=>`<div class="matrices">${body.join('')}</div>`;
+const sep=s=>`<span class="mat-symbol" aria-hidden="true">${s}</span>`;
+const group=(label,key,items)=>`<div class="seg" role="group" aria-label="${label}">${items.map(([id,title])=>`<button class="tool-btn" type="button" data-set="${key}" data-value="${id}" aria-pressed="${enable(key,id)}">${title}</button>`).join('')}</div>`;
+function viewEmbed(){
+  const i=state.query;
+  return intro('这里不是用「+」代指某种复杂操作：原版 Transformer 确实把词嵌入和位置编码按分量相加。本例也真的相加。')+math('E + P = H⁰')+matline(mainMatrix('词嵌入 E',E),sep('+'),mainMatrix('位置向量 P',P),sep('='),mainMatrix('输入 H⁰',model.H0))+`<p class="trace">「${tokens[i]}」这一行：<span class="math">${vec(E[i])} + ${vec(P[i])} = ${vec(model.H0[i])}</span></p><div class="pair"><div class="explain"><h3>位置向量不一定要查表</h3><p>词嵌入通常按 token ID 查表。原版的位置编码由正弦、余弦公式生成；也有模型直接学习一张绝对位置表。本例用小数构造位置向量。</p></div><div class="explain"><h3>RoPE 不走这一步加法</h3><p>许多现代模型先投影出 Q、K，再按位置旋转它们，使打分与相对位置有关。位置编码、因果掩码是两件事：一个影响分数，一个决定能不能看。</p></div></div>`;
+}
+function viewProjection(b,h){
+  const i=state.query,s=state.projection,w=qkvWeights[state.layer][state.head][s];
+  const col=T(w)[0];
+  const expanded=b.H[i].map((v,j)=>`(${fmt(v)} × ${fmt(col[j])})`).join(' + ');
+  return intro('把每个 token 当前的向量放成一行，叠成输入矩阵 H。对每一行使用同一个线性变换，等价于直接让整个 H 乘一次参数矩阵。')+group('查看投影','projection',[['Q','Q 查询'],['K','K 键'],['V','V 值']])+group('选择投影所属的头','head',[[0,'头 1'],[1,'头 2']])+math(`${s} = H · W_${s}　(4×4) · (4×2) → (4×2)`)+matline(mainMatrix('输入 H',b.H),sep('×'),matrix(`参数 W_${s}`,w,{hot:0}),sep('='),mainMatrix(`结果 ${s}`,h[s],{hot:0}))+`<p class="trace">第 ${i+1} 行「${tokens[i]}」的 ${s} 向量是 <span class="math">${vec(h[s][i])}</span>。取它第一个数：<span class="math">${expanded} ≈ ${fmt(h[s][i][0])}</span>。</p>`+note(`小写 ${s.toLowerCase()} 指一行；大写 ${s} 是把四个位置的这四行叠起来。单头的 Q、K、V 都是从同一个 H 出发，不是把 H 的原始特征切给不同头。`);
+}
+function viewAttention(h){
+  const i=state.query,j=state.key,g=state.matrix;
+  const views={raw:['原始分数 S',h.S,'S = Q · Kᵀ / √2'],mask:['因果掩码 M',model.M,'Mᵢⱼ = 0（j ≤ i），否则 −∞'],masked:['加掩码的分数 S + M',h.masked,'S + M = (Q · Kᵀ / √2) + M'],weights:['位置权重 A',h.A,'A = softmax(S + M)　逐行归一化']};
+  const [name,values,formula]=views[g];
+  const info=j>i?`「${tokens[j]}」在「${tokens[i]}」后面。加上 −∞ 后，这一项取指数是 0，不分走任何权重。`:`「${tokens[j]}」可见。掩码是 0，保留原分数；权重是在同一查询行的可见列之间归一化得到的。`;
+  const step=[['raw','原始分数',fmt(h.S[i][j])],['mask','加的掩码',fmt(model.M[i][j])],['masked','掩码后',fmt(h.masked[i][j])],['weights','softmax 权重',pct(h.A[i][j])]];
+  const exps=h.masked[i].map(n=>Math.exp(n));
+  const total=exps.reduce((sum,n)=>sum+n,0);
+  const softmaxDetail=details('展开：从原始分数 S 到 softmax 权重 A',`
+    <p>现在算第 ${i+1} 行「${tokens[i]}」的权重。列顺序是 ${tokens.map(t=>`「${t}」`).join('、')}。</p>
+    <p><strong>加掩码。</strong> <span class="math">${vec(h.S[i])} + ${vec(model.M[i])} = ${vec(h.masked[i])}</span></p>
+    <p><strong>逐格取指数。</strong> 得到 <span class="math">${vec(exps)}</span>。被屏蔽的格子是 −∞，取指数后为 0。</p>
+    <p><strong>除以本行总和。</strong> 分母 <span class="math">≈ ${exps.map(fmt).join(' + ')} ≈ ${fmt(total)}</span>。选中的「${tokens[j]}」这一列是 <span class="math">${fmt(exps[j])} ÷ ${fmt(total)} ≈ ${pct(h.A[i][j])}</span>。</p>
+    <p><strong>这一行的权重：</strong> <span class="math">[${h.A[i].map(pct).join(', ')}]</span></p>
+    <p class="detail-note">每一行各自分配 100%，不是整个 4 × 4 矩阵一起归一化。显示值有舍入；实际计算会先从同一行减去最大分数再取指数，比例不变。</p>`);
+  return intro('行是发问的位置 Q，列是被打分的位置 K。先做出分数矩阵的数学表达，再把不允许看见的格子置为 −∞。最后对每一行单独做 softmax。')+group('注意力矩阵的计算阶段','matrix',[['raw','原始分数'],['mask','掩码 M'],['masked','相加后'],['weights','位置权重']])+math(formula)+`<p class="axis">行 = 查询 token；列 = 键 token。<strong>点一格</strong>查看这对 token 的分数怎么变。</p>`+matrix(name,values,{rows:tokens,cols:tokens,highlight:i,hot:j,active:true,mask:g!=='raw',bars:g==='weights',format:g==='weights'?pct:fmt})+`<div class="step-line" aria-label="当前矩阵格的四步追踪">${step.map(([id,label,value])=>`<div class="${id===g?'on':''}"><span>${label}</span><b>${value}</b></div>`).join('')}</div><p class="trace">第 ${i+1} 行 × 第 ${j+1} 列。${info}</p>`+softmaxDetail+details('展开这格的点积，以及这一行如何汇总 V',`<p class="math">S[${i+1}, ${j+1}] = ${vec(h.Q[i])} · ${vec(h.K[j])} / √2 ≈ ${fmt(h.S[i][j])}</p><p class="math">A[${i+1}, :] = [${h.A[i].map(pct).join(', ')}]</p>${matline(mainMatrix('权重 A',h.A,{format:pct}),sep('×'),mainMatrix('内容 V',h.V,{highlight:-1}),sep('='),mainMatrix('单头输出 O',h.O))}<p class="detail-note">每一行的权重乘同一份 V，得到这一行的 2 维输出。被屏蔽的列虽然有 V，但贡献是 0。</p>`)+details('掩码会省算力吗？','<p>不一定。先算完整 QKᵀ 再加掩码的实现，已经付出了完整打分开销。专门的因果注意力内核可以跳过整块未来位置，不必实际构造这张矩阵。这个例子 16 格中只有 10 格允许读取；有效配对数是 n(n+1)/2，仍然是二次增长。</p>');
+}
+function viewMerge(b){
+  const i=state.query;
+  return intro('同一层的两个头并行，两者都读同一条序列。每个位置各出两个数字。只把同一行的两份结果横着拼起来，再用输出矩阵把四个特征混合。')+math('C = concat(O₁, O₂)　　R = H + C · W_O')+matline(mainMatrix('头 1：O₁',b.heads[0].O),sep('‖'),mainMatrix('头 2：O₂',b.heads[1].O),sep('→'),mainMatrix('逐行拼接 C',b.C))+
+  `<p class="trace">「${tokens[i]}」在本层：<span class="math">${vec(b.C[i])}</span> 经过输出投影变成 <span class="math">${vec(b.attn[i])}</span>，再加回本层输入 <span class="math">${vec(b.H[i])}</span>，得到 <span class="math">${vec(b.R[i])}</span>。</p>`+details('查看输出矩阵与残差相加后的矩阵',matline(matrix('输出参数 W_O',WO),mainMatrix('注意力结果 C·W_O',b.attn),mainMatrix('注意力残差 R',b.R)))+
+  details('展开问答：W_O 是什么？为什么还要加 H？',`
+    <p><strong>为什么拼接后还要乘 W_O？</strong> 拼接只把头 1 的两个数和头 2 的两个数并排放好。W_O 是注意力的<strong>输出投影矩阵</strong>，负责把这些数字加权混合。它逐行运算，不再跨 token 取信息；同一层的所有行共用这张矩阵。真实模型会学习它的系数，本例的系数是手设的。</p>
+    <p>当前「${tokens[i]}」这一行拼接后是 <span class="math">${vec(b.C[i])}</span>。输出的第一项由两个头共同贡献：<span class="math">0.20 × (${fmt(b.C[i][0])}) + 0.10 × (${fmt(b.C[i][2])}) ≈ ${fmt(b.attn[i][0])}</span>。</p>
+    <p><strong>H 在哪里？</strong> H 是本层原来的输入，就是同一层「Q、K、V 投影」里标为「输入 H」的矩阵。第 1 层的 H 来自词嵌入加位置向量；第 2 层的 H 是第 1 层的输出。</p>
+    <p><strong>为什么加回 H？</strong> 把注意力算出的结果当作对原向量的一次更新，而不是整个替换掉它。当前行逐元素相加：<span class="math">${vec(b.H[i])} + ${vec(b.attn[i])} ≈ ${vec(b.R[i])}</span>。如果更新全是 0，原向量就原样通过。H 绕过注意力、直接走到加号的路径，就是残差连接；加完得到的 R 交给 MLP。</p>`);
+}
+function viewMLP(b){
+  const i=state.query;
+  return intro('MLP 是多层感知机（这里就是前馈网络 FFN），是 Transformer 块里的一个子模块，不是整个 Transformer 层。在每一行内部变换数字，不再跨 token 取信息。')+math('U = R · W₁　　G = ReLU(U)　　F = G · W₂　　H_out = R + F')+matline(mainMatrix('注意力残差 R',b.R),sep('→'),mainMatrix('本层输出 H',b.out))+`<p class="trace">只跟踪「${tokens[i]}」这一行：<br><span class="math">${vec(b.R[i])} → ${vec(b.U[i])} → ${vec(b.G[i])} → ${vec(b.F[i])}</span><br>先从 4 维扩到 6 维，把负数变成 0，再投回 4 维，最后把这 4 个数加回 R。</p>`+details('查看 MLP 的两张参数矩阵',matline(matrix('W₁（扩展）',W1),matrix('W₂（投回）',W2)))+note('隐藏状态（hidden state）是模型内部某个位置的完整向量；把所有位置并排成行，就是隐藏状态矩阵 H。同一个「是」在 H⁰、H¹、H_final 中都在第 4 行，但数字会逐层变化。本例略去归一化。');
+}
+function viewLM(){
+  const i=state.query,k=state.term,h=model.H[i],p=model.probs[i],winner=best(p),last=best(model.probs[N-1]);
+  const expanded=h.map((v,j)=>`(${fmt(v)} × ${fmt(WLM[j][k])})`).join(' + ');
+  return intro('输出头是一个线性层。词表每个候选 token 都有自己的参数列；当前隐藏状态与该列点积，再加偏置，得到一个 logit（未归一化分数）。')+math('logits = H_final · W_vocab + b　　概率 = softmax(logits)')+`<p class="axis">正在查看第 ${i+1} 行「${tokens[i]}」：<strong class="math">${vec(h)}</strong>。逐 token 生成时，实际用最后一行「是」，最高项是「${vocab[last]}」。</p><table class="prob" aria-label="词表候选和概率"><thead><tr><th scope="col">候选（点选查看点积）</th><th scope="col">logit</th><th scope="col">词表概率</th></tr></thead><tbody>${vocab.map((t,j)=>`<tr class="${j===winner?'winner':''}"><th scope="row"><button type="button" class="tool-btn" data-set="term" data-value="${j}" aria-pressed="${enable('term',j)}">${t}</button>${j===winner?'<span class="tag">最高</span>':''}</th><td>${fmt(model.logits[i][j])}</td><td>${pct(p[j])}</td></tr>`).join('')}</tbody></table><p class="trace">「${vocab[k]}」的 logit：<span class="math">${expanded} + (${fmt(BLM[k])}) ≈ ${fmt(model.logits[i][k])}</span></p>`+details('查看最终隐藏状态、输出参数和所有 logits',matline(mainMatrix('最终隐藏状态 H_final',model.H),matrix('输出参数 W_vocab',WLM,{cols:vocab,hot:k}),mainMatrix('logits',model.logits,{cols:vocab,hot:k})))+note('注意力的 softmax 是在输入位置之间分配权重；这里的 softmax 才是在词表候选之间分配概率。「LM head」是语言模型输出头，不是注意力头。');
+}
+function render(announce=false){
+  const {stage,layer,head,query}=state;
+  const b=model.blocks[layer],h=b.heads[head];
+  for(const button of document.querySelectorAll('[data-query]'))button.setAttribute('aria-pressed',String(+button.dataset.query===query));
+  for(const box of document.querySelectorAll('[data-block]'))box.classList.toggle('local',stage!=='E'&&stage!=='lm'&&+box.dataset.block===layer);
+  for(const button of document.querySelectorAll('[data-stage]')){
+    const yes=button.dataset.stage===stage&&(button.dataset.layer==null||+button.dataset.layer===layer)&&(button.dataset.head==null||+button.dataset.head===head);
+    if(yes)button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');
+  }
+  $('stage-context').textContent=(stage==='E'||stage==='lm'?'':`第 ${layer+1} 层${stage==='projection'||stage==='attention'?` · 头 ${head+1}`:''}　/　`)+`第 ${query+1} 行「${tokens[query]}」`;
+  $('stage-title').textContent=labels[stage];
+  $('stage-body').innerHTML={E:()=>viewEmbed(),projection:()=>viewProjection(b,h),attention:()=>viewAttention(h),merge:()=>viewMerge(b),mlp:()=>viewMLP(b),lm:()=>viewLM()}[stage]();
+  if(announce)$('announce').textContent=`${$('stage-title').textContent}，${$('stage-context').textContent}${stage==='attention'?`，第 ${state.key+1} 列「${tokens[state.key]}」`:''}`;
+}
+function refreshBody(selector){
+  const opened=[...document.querySelectorAll('#stage-body details')].map(x=>x.open);
+  render(true);
+  document.querySelectorAll('#stage-body details').forEach((x,i)=>{x.open=Boolean(opened[i]);});
+  if(selector)document.querySelector(selector)?.focus({preventScroll:true});
+}
+function selectCell(i,j){state.query=i;state.key=j;refreshBody(`[data-cell="${i},${j}"]`);}
+$('stage-body').addEventListener('click',e=>{
+  const button=e.target.closest('button');if(!button)return;
+  const {cell,set,value}=button.dataset;
+  if(cell){selectCell(...cell.split(',').map(Number));return;}
+  if(set){state[set]=['head','term'].includes(set)?Number(value):value;refreshBody(`[data-set="${set}"][data-value="${value}"]`);}
+});
+$('stage-body').addEventListener('keydown',e=>{
+  const cell=e.target.dataset.cell;
+  if(!cell||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  e.preventDefault();let [i,j]=cell.split(',').map(Number);
+  if(e.key==='ArrowUp')i--;if(e.key==='ArrowDown')i++;if(e.key==='ArrowLeft')j--;if(e.key==='ArrowRight')j++;if(e.key==='Home')j=0;if(e.key==='End')j=N-1;
+  selectCell(Math.max(0,Math.min(N-1,i)),Math.max(0,Math.min(N-1,j)));
+});
+$('queries').addEventListener('click',e=>{const b=e.target.closest('[data-query]');if(b){state.query=+b.dataset.query;refreshBody();}});
+const jumpToInspector=()=>{$('inspect').scrollIntoView({block:'start'});$('stage-title').focus({preventScroll:true});};
+$('graph').addEventListener('click',e=>{
+  const b=e.target.closest('[data-stage]');if(!b)return;
+  const {stage,layer,head}=b.dataset;
+  state.stage=stage;
+  if(layer!=null)state.layer=+layer;
+  if(head!=null)state.head=+head;
+  render(true);
+  if(matchMedia('(max-width:670px)').matches)jumpToInspector();
+});
+$('open-mask').addEventListener('click',e=>{e.preventDefault();state.stage='attention';state.matrix='masked';render(true);jumpToInspector();});
+render();
+</script>
+</body>
+</html>

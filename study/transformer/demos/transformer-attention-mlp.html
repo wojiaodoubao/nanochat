@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>追踪「是」：Transformer 的自注意力与前馈网络</title>
+<style>
+  :root {
+    --page:#eff4f8; --white:#fff; --ink:#17283f; --muted:#475b70; --rule:#c9d6e3;
+    --query:#24499d; --query-bg:#e8efff; --value:#0e6453; --value-bg:#e4f4ee;
+    --ff:#643583; --ff-bg:#f2eafb;
+    --text:"PingFang SC","Noto Sans CJK SC",system-ui,sans-serif;
+    --numbers:ui-monospace,"SFMono-Regular",Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--page); color:var(--ink); font:16px/1.65 var(--text); }
+  main { width:min(960px,100%); margin:auto; padding:44px clamp(14px,4vw,46px) 36px; }
+  h1,h2,h3,p { margin:0; }
+  h1 { max-width:22ch; font-size:clamp(30px,5vw,51px); line-height:1.2; letter-spacing:-.035em; font-weight:760; text-wrap:balance; }
+  h2 { font-size:clamp(19px,3.3vw,26px); line-height:1.3; letter-spacing:-.02em; }
+  h3 { font-size:16px; }
+  header { margin-bottom:24px; }
+  .lead { max-width:64ch; color:var(--muted); margin-top:12px; }
+  .workbench { background:var(--white); border:1px solid var(--rule); border-radius:18px; }
+  section { padding:clamp(17px,4vw,32px); }
+  section + section { border-top:1px solid var(--rule); }
+  .step-title { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .step-no { border:1px solid var(--rule); border-radius:50%; flex:0 0 28px; display:grid; place-items:center; height:28px; font:600 14px/1 var(--numbers); }
+  .intro,.note,.formula-desc { color:var(--muted); }
+  .note,.formula-desc { font-size:14px; }
+  .intro { max-width:72ch; }
+  .scenario-line { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:17px 0 13px; }
+  .scenario-line > span { font-size:14px; font-weight:650; }
+  .choices { display:flex; gap:5px; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  .choice { border:1px solid var(--rule); background:var(--white); border-radius:7px; padding:5px 12px; min-height:36px; font-size:14px; }
+  .choice[aria-pressed=true] { background:var(--query-bg); color:var(--query); border-color:var(--query); font-weight:700; }
+  :is(button,summary):focus-visible { outline:3px solid var(--query); outline-offset:3px; }
+  button:not([aria-pressed=true]):hover { border-color:var(--query); }
+  .lanes { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .token { margin:0 4px; border:1px solid var(--rule); background:var(--white); border-radius:9px; padding:9px 2px; min-height:62px; display:grid; justify-items:center; align-content:center; line-height:1.45; }
+  .token small { color:var(--muted); font-size:12px; }
+  .token strong { font-size:clamp(16px,3vw,23px); }
+  .token[aria-pressed=true] { background:var(--query); color:#fff; border-color:var(--query); }
+  .token[aria-pressed=true] small { color:#e7efff; }
+  .status { margin-top:13px; font-size:14px; color:var(--query); min-height:1.65em; }
+  .qstrip { margin:18px 0 10px; background:var(--query-bg); color:var(--query); border-left:3px solid var(--query); border-radius:0 7px 7px 0; padding:8px 12px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; }
+  .qstrip small { font-size:13px; }
+  .source { margin:0 4px; min-height:126px; padding:8px 4px 9px; text-align:center; border:1px solid #a8cfc1; border-radius:8px; background:var(--value-bg); }
+  .source-title { display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline; gap:0 6px; line-height:1.5; }
+  .source-title small { font:12px var(--numbers); color:var(--muted); }
+  .source.data-off { border:1px dashed var(--rule); background:#f4f7fa; color:var(--muted); }
+  .source-kv { font:clamp(10px,1.8vw,13px)/1.55 var(--numbers); margin:4px 0; }
+  .source-kv span { display:block; }
+  .source-weight { display:block; font:700 clamp(14px,2.5vw,20px)/1.25 var(--numbers); color:var(--value); }
+  .source-weight-label,.source-part-label { display:block; color:var(--muted); font-size:11px; }
+  .source-part { margin-top:3px; font:clamp(10px,1.8vw,13px)/1.3 var(--numbers); color:var(--value); }
+  .masked { font-size:12px; line-height:1.55; margin-top:14px; }
+  .merge { width:100%; height:52px; display:block; }
+  .merged { margin:auto; width:fit-content; min-width:min(240px,100%); text-align:center; background:var(--value-bg); border:1px solid #a8cfc1; color:var(--value); border-radius:8px; padding:7px 12px; }
+  .merged small { display:block; font-size:13px; }
+  .bigvec { display:block; font:700 clamp(16px,3vw,23px)/1.4 var(--numbers); white-space:nowrap; }
+  details { margin-top:16px; border-top:1px solid var(--rule); }
+  summary { cursor:pointer; padding:9px 0 2px; color:var(--query); font-weight:650; width:fit-content; }
+  .math-table { width:100%; border-collapse:collapse; margin:8px 0 6px; font-size:clamp(12px,2vw,14px); }
+  .math-table :is(td,th) { border-bottom:1px solid var(--rule); padding:4px; text-align:left; }
+  .math-table th { font-weight:650; }
+  .diff { margin-top:15px; border-left:3px solid var(--value); padding-left:11px; color:var(--muted); font-size:14px; }
+  .single { margin-top:15px; padding:13px; background:var(--ff-bg); color:var(--ff); border:1px solid #d5c1e3; border-radius:10px; }
+  .single-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 12px; margin-bottom:10px; }
+  .single-head small { font-size:13px; }
+  .ff-flow { display:grid; grid-template-columns:minmax(0,1fr) 24px minmax(0,1.55fr) 24px minmax(0,1fr); align-items:stretch; }
+  .ff-box { border-radius:6px; background:var(--white); padding:8px 4px; text-align:center; display:grid; align-content:center; }
+  .ff-box > small { font-size:12px; }
+  .ff-box .bigvec { font-size:clamp(12px,2.15vw,18px); }
+  .ff-arrow { display:grid; place-items:center; font-size:18px; }
+  .m-formula { font-family:var(--numbers); overflow-wrap:anywhere; }
+  .contrast { display:grid; grid-template-columns:1fr 1fr; gap:10px 24px; }
+  .contrast p { color:var(--muted); font-size:14px; }
+  .contrast strong { display:block; color:var(--ink); font-size:16px; }
+  footer { margin-top:16px; color:var(--muted); font-size:13px; }
+  noscript p { margin-bottom:15px; padding:9px; background:var(--white); border:1px solid var(--rule); }
+  @media (max-width:520px) {
+    main { padding-top:25px; }
+    .workbench { border-radius:12px; }
+    .token,.source { margin-inline:2px; }
+    .source { min-height:112px; padding-inline:2px; }
+    .merge { height:38px; }
+    .ff-flow { grid-template-columns:1fr; }
+    .ff-box { padding:5px 4px; }
+    .ff-box .bigvec { font-size:15px; }
+    .ff-arrow { transform:rotate(90deg); height:25px; }
+    .contrast { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>追踪「是」：Transformer 里的信息怎么流动？</h1>
+    <p class="lead">点一个 token，沿着图看它怎么读上下文、怎么更新自己的向量。我们继续用「法国 / 的 / 首都 / 是」，先只追踪一层。</p>
+  </header>
+  <noscript><p>这个图解需要 JavaScript 来切换位置和计算结果。请用启用了 JavaScript 的浏览器打开这个本地 HTML 文件。</p></noscript>
+  <div class="workbench">
+    <section aria-labelledby="position-title">
+      <div class="step-title"><span class="step-no" aria-hidden="true">1</span><h2 id="position-title">「位置」就是句子中的第几个 token</h2></div>
+      <p class="intro">整句话有四条向量，每个位置各有一条。「第 4 个位置的向量」指「是」对应的<strong>整条向量</strong>，不是向量里第 4 个数字。</p>
+      <div class="scenario-line">
+        <span id="country-label">换掉第 1 个 token</span>
+        <div class="choices" role="group" aria-labelledby="country-label">
+          <button type="button" class="choice" data-country="fr" aria-pressed="true">法国</button>
+          <button type="button" class="choice" data-country="jp" aria-pressed="false">日本</button>
+        </div>
+      </div>
+      <div class="lanes" role="group" aria-label="选择要计算的 token 位置">
+        <button type="button" class="token" data-pos="0" aria-pressed="false"><small>位置 1</small><strong>法国</strong></button>
+        <button type="button" class="token" data-pos="1" aria-pressed="false"><small>位置 2</small><strong>的</strong></button>
+        <button type="button" class="token" data-pos="2" aria-pressed="false"><small>位置 3</small><strong>首都</strong></button>
+        <button type="button" class="token" data-pos="3" aria-pressed="true"><small>位置 4</small><strong>是</strong></button>
+      </div>
+      <p class="status" id="status" role="status" aria-atomic="true"></p>
+    </section>
+    <section aria-labelledby="attn-title">
+      <div class="step-title"><span class="step-no" aria-hidden="true">2</span><h2 id="attn-title">自注意力：先打分，再把别处的信息加进来</h2></div>
+      <p class="intro">每个位置的原向量会经过三种不同的变换，得到 <strong>Q（拿来问）、K（拿来打分）、V（实际拿走的内容）</strong>。下面只用当前选中位置的 Q，去和每个可见位置的 K 打分。</p>
+      <div class="qstrip"><strong id="query"></strong><small>① 用 Q 与 K 打分　② 分数转权重　③ 权重乘以 V</small></div>
+      <div class="lanes" id="sources" role="group" aria-label="各位置的 K、V、注意力权重与贡献"></div>
+      <svg id="merge" class="merge" viewBox="0 0 800 52" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#0e6453"/></marker></defs>
+        <g id="edges" fill="none" stroke="#0e6453" stroke-width="1.5"></g>
+      </svg>
+      <div class="merged"><small id="sum-label"></small><output class="bigvec" id="context" aria-label="注意力输出向量"></output></div>
+      <details>
+        <summary>展开权重的计算（softmax）</summary>
+        <p class="formula-desc">本例的 Q 和 K 都只有一个数字，分数就是 Q × K。把分数取指数后，各自除以总和，就得到加起来等于 100% 的权重。真实模型会用多维向量的点积，再除以键维度的平方根来缩放。</p>
+        <table class="math-table" aria-label="从注意力分数到权重">
+          <thead><tr><th scope="col">可见位置</th><th scope="col">分数 Q × K</th><th scope="col">e<sup>分数</sup></th><th scope="col">除以总和</th></tr></thead>
+          <tbody id="score-rows"></tbody>
+        </table>
+        <p class="formula-desc" id="math-note"></p>
+      </details>
+      <p class="diff" id="diff">选中「是」时，试试把「法国」换成「日本」：为了突出 V 的作用，这里让两国的 K 一样。权重没变，但读到的 V 变了，所以加出来的向量变了。</p>
+    </section>
+    <section aria-labelledby="ff-title">
+      <div class="step-title"><span class="step-no" aria-hidden="true">3</span><h2 id="ff-title">前馈网络：只加工同一个位置的数字</h2></div>
+      <p class="intro">现在不再向其他位置要信息。前馈网络（MLP）拿到选中位置已经汇总好的向量，先组合里面的数字，再做一次非线性变换，最后变回原来的维度。其他位置各自用<strong>同一套规则</strong>处理自己的向量。</p>
+      <div class="single">
+        <div class="single-head"><h3 id="ff-pos"></h3><small>这三个框始终属于同一个 token 位置</small></div>
+        <div class="ff-flow" role="group" aria-label="前馈网络的输入、中间结果和输出">
+          <div class="ff-box"><small>输入：两个数字</small><output class="bigvec" id="ff-in" aria-label="前馈网络输入"></output></div>
+          <div class="ff-arrow" aria-hidden="true">→</div>
+          <div class="ff-box"><small>组合，再把负数变成 0</small><output class="bigvec" id="ff-mid" aria-label="前馈网络的三个中间数"></output></div>
+          <div class="ff-arrow" aria-hidden="true">→</div>
+          <div class="ff-box"><small>输出：又是两个数字</small><output class="bigvec" id="ff-out" aria-label="前馈网络输出"></output></div>
+        </div>
+      </div>
+      <details>
+        <summary>展开前馈网络的计算</summary>
+        <p class="formula-desc">把输入记为 [a, b]，本例先算 <span class="m-formula">[a − b, a + b, b − a]</span>，再把负数置为 0（这种变换叫 ReLU）。如果剩下的是 [u, v, w]，输出就取 <span class="m-formula">[u + v/2, w + v/2]</span>。</p>
+        <p class="formula-desc" id="ff-note"></p>
+      </details>
+    </section>
+    <section class="contrast" aria-label="两种操作的区别">
+      <p><strong>自注意力横跨位置</strong>第 4 个位置读前面的 token，也可以读自己。</p>
+      <p><strong>前馈网络只在位置内部</strong>混合的是一条向量里的数字，不是不同位置的向量。</p>
+    </section>
+  </div>
+  <footer>这是手算用的玩具模型，不代表任何实际模型的数值。示意图略去了多头、残差连接、归一化与位置编码。实际层里，MLP 读的是同一位置经过注意力、残差等步骤后的向量。</footer>
+</main>
+<script>
+'use strict';
+const countries = {
+  fr: { token:'法国', q:1, k:Math.log(4), v:[2,0] },
+  jp: { token:'日本', q:1, k:Math.log(4), v:[0,2] }
+};
+const tail = [
+  { token:'的', q:0, k:0, v:[0,0] },
+  { token:'首都', q:2, k:Math.log(2), v:[1,1] },
+  { token:'是', q:1, k:0, v:[0,0] }
+];
+let country = 'fr';
+let selected = 3;
+const $ = id => document.getElementById(id);
+const positionButtons = [...document.querySelectorAll('[data-pos]')];
+const countryButtons = [...document.querySelectorAll('[data-country]')];
+const number = n => String(+n.toFixed(3));
+const precise = n => n.toFixed(2);
+const vector = (v, fmt = precise) => `[${v.map(fmt).join(', ')}]`;
+const percent = p => `${number(p * 100)}%`;
+const svgNS = 'http://www.w3.org/2000/svg';
+function attention(tokens, index) {
+  const q = tokens[index].q;
+  const rows = tokens.slice(0,index+1).map(t => {
+    const score = q * t.k;
+    return {score, exp:Math.exp(score), value:t.v};
+  });
+  const denom = rows.reduce((sum,r) => sum + r.exp, 0);
+  for (const r of rows) {
+    r.weight = r.exp / denom;
+    r.part = r.value.map(n => n * r.weight);
+  }
+  const sum = [0,1].map(j => rows.reduce((acc,r) => acc + r.part[j], 0));
+  return {rows,denom,sum};
+}
+function feedForward([a,b]) {
+  const before = [a-b,a+b,b-a];
+  const mid = before.map(n => Math.max(0,n));
+  return {before,mid,result:[mid[0]+mid[1]/2,mid[2]+mid[1]/2]};
+}
+function render() {
+  const tokens = [countries[country], ...tail];
+  const current = tokens[selected];
+  const label = `位置 ${selected+1}「${current.token}」`;
+  const {rows,denom,sum} = attention(tokens, selected);
+  const ff = feedForward(sum);
+  for (const [i, button] of positionButtons.entries()) {
+    button.setAttribute('aria-pressed', String(i === selected));
+    button.querySelector('strong').textContent = tokens[i].token;
+  }
+  for (const button of countryButtons) button.setAttribute('aria-pressed', String(button.dataset.country === country));
+  const readRange = selected === 0 ? '只能读自己' : `可以读位置 1 到 ${selected+1}，包括自己`;
+  $('status').textContent = `当前计算${label}：${readRange}。`;
+  $('query').textContent = `${label}发出的 Q = ${current.q}`;
+  $('sources').innerHTML = tokens.map((t,i) => {
+    const row = rows[i];
+    const title = `<div class="source-title"><small>${i+1}</small><strong>${t.token}</strong></div>`;
+    if (!row) return `<div class="source data-off">${title}<div class="masked">未来位置<br>不打分、不读取</div></div>`;
+    return `<div class="source">${title}<div class="source-kv"><span>K = ${number(t.k)}</span><span>V = ${vector(t.v,number)}</span></div><span class="source-weight">${percent(row.weight)}</span><span class="source-weight-label">权重</span><div class="source-part">${vector(row.part)}</div><span class="source-part-label">权重 × V</span></div>`;
+  }).join('');
+  const paths = rows.map((_,i) => {
+    const start = 100 + 200*i;
+    const path = document.createElementNS(svgNS,'path');
+    path.setAttribute('d', `M ${start} 0 C ${start} 31 400 14 400 42`);
+    path.setAttribute('vector-effect','non-scaling-stroke');
+    return path;
+  });
+  const arrow = document.createElementNS(svgNS,'path');
+  arrow.setAttribute('d','M 400 41 L 400 50');
+  arrow.setAttribute('marker-end','url(#tip)');
+  $('edges').replaceChildren(...paths,arrow);
+  $('sum-label').textContent = `贡献相加 → ${label}的注意力输出`;
+  $('context').textContent = vector(sum);
+  $('score-rows').innerHTML = rows.map((r,i) => `<tr><th scope="row">${i+1} ${tokens[i].token}</th><td>${number(r.score)}</td><td>${number(r.exp)}</td><td>${number(r.exp)} / ${number(denom)} = ${percent(r.weight)}</td></tr>`).join('');
+  $('math-note').textContent = `指数之和：${rows.map(r => number(r.exp)).join(' + ')} = ${number(denom)}。显示的小数经过四舍五入；未来位置不参与归一化。`;
+  $('ff-pos').textContent = `仍然在${label}`;
+  $('ff-in').textContent = vector(sum);
+  $('ff-mid').textContent = vector(ff.mid);
+  $('ff-out').textContent = vector(ff.result);
+  $('ff-note').textContent = `本次先组合得到 ${vector(ff.before)}，经过 ReLU 得到 ${vector(ff.mid)}，再组合成 ${vector(ff.result)}。实际模型里的组合系数是训练学出来的。`;
+}
+for (const button of countryButtons) button.addEventListener('click', () => { country = button.dataset.country; render(); });
+for (const [index, button] of positionButtons.entries()) {
+  button.addEventListener('click', () => { selected = index; render(); });
+  button.addEventListener('keydown', e => {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+    e.preventDefault();
+    const target = e.key === 'Home' ? 0 : e.key === 'End' ? 3 : Math.max(0,Math.min(3,index + (e.key === 'ArrowRight' ? 1 : -1)));
+    selected = target;
+    render();
+    positionButtons[target].focus();
+  });
+}
+render();
+</script>
+</body>
+</html>

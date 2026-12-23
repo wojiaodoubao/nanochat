@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从词向量到下一个词｜Transformer 可手算教程</title>
+<style>
+  :root{color-scheme:light;--paper:#f1f5f5;--white:#fff;--ink:#172b35;--muted:#495e68;--line:#c7d6d8;--blue:#17477d;--blue-bg:#e9f1fc;--teal:#0a5d4d;--teal-bg:#e4f4ee;--amber:#7b4b16;--amber-bg:#f9f0e3;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;--sans:"PingFang SC","Noto Sans CJK SC",system-ui,sans-serif}
+  *{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.65 var(--sans)}
+  main{width:min(960px,100%);margin:auto;padding:34px clamp(12px,4vw,36px) 32px}h1,h2,h3,p{margin:0}h1{font-size:clamp(29px,5.5vw,51px);line-height:1.16;letter-spacing:-.035em;text-wrap:balance}h2{font-size:clamp(19px,3.2vw,25px);line-height:1.35}h3{font-size:16px}p{max-width:72ch}.lead{margin-top:12px;color:var(--muted)}
+  nav{display:flex;flex-wrap:wrap;gap:6px 15px;margin:13px 0 18px}a{color:var(--blue);text-underline-offset:3px}nav a{font-size:14px}
+  button{font:inherit;color:inherit;cursor:pointer;min-height:38px;background:var(--white);border:1px solid var(--line);border-radius:7px;padding:5px 10px}button[aria-pressed=true]{color:var(--blue);background:var(--blue-bg);border-color:var(--blue);font-weight:680}button:disabled{cursor:default;color:#566971;background:#f0f4f5;border-style:dashed}button:not(:disabled):hover{border-color:var(--blue)}:is(button,summary,a):focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+  .panel{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:clamp(13px,3vw,25px);margin:12px 0;min-width:0;scroll-margin-top:10px}.panel h2+p,.panel .intro{margin-top:5px}.muted,.note{color:var(--muted)}.note{font-size:13px}.math,.vector{font-family:var(--mono);font-variant-numeric:tabular-nums}.vector{display:block;font-size:clamp(14px,2.8vw,20px);font-weight:700;overflow-wrap:anywhere}.math{overflow-wrap:anywhere}
+  .toolbar,.controls,.flags{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}.toolbar{margin:13px 0 9px}.toolbar .main{background:var(--blue);border-color:var(--blue);color:#fff}.toolbar .main:disabled{background:#f0f4f5;border-color:var(--line);color:#566971}
+  .tokenstrip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.tokenstrip button{padding:5px 2px;line-height:1.4;min-height:54px}.tokenstrip small{display:block;font-size:11px}.tokenstrip strong{font-size:clamp(13px,2.2vw,18px)}
+  .status{margin-top:8px;min-height:1.7em;font-size:14px;color:var(--blue)}.hint{padding:7px 10px;border-left:3px solid var(--teal);background:var(--teal-bg);margin-top:10px;color:var(--teal);font-size:14px}.flag{font-size:12px;border:1px solid var(--line);border-radius:5px;padding:2px 6px}.group-label{font-size:13px;color:var(--muted);margin-right:2px}.controls{gap:10px 18px;margin:11px 0}.toggle{display:flex;align-items:center;gap:4px}.toggle button{font-size:14px;min-height:34px;padding:3px 8px}
+  .cards{display:grid;gap:7px;margin:10px 0}.cols2{grid-template-columns:repeat(2,minmax(0,1fr))}.cols3{grid-template-columns:repeat(3,minmax(0,1fr))}.node{border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}.node small{display:block;font-size:12px;color:var(--muted)}.node strong{font-weight:700}.blue{background:var(--blue-bg);color:var(--blue);border-color:#b9cde6}.teal{background:var(--teal-bg);color:var(--teal);border-color:#a8ccbf}.amber{background:var(--amber-bg);color:var(--amber);border-color:#decbb1}.code-line{display:block;margin:3px 0;line-height:1.45;font-size:clamp(11px,1.7vw,14px)}
+  .table{width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0;font-size:clamp(11px,1.7vw,14px)}.table :is(th,td){padding:5px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;overflow-wrap:anywhere}.table th{font-weight:650}.table thead th{color:var(--muted);font-size:.92em}.table td:not(.words){font-family:var(--mono);font-variant-numeric:tabular-nums}.table .masked{font:inherit;color:var(--muted);background:#f1f5f5}.table .winner{color:var(--teal);background:var(--teal-bg)}.table .math-part{display:block}.compact td,.compact th{padding-block:4px}.cause-title{margin-top:10px}
+  details{margin-top:10px;border-top:1px solid var(--line)}summary{width:fit-content;padding:7px 0 2px;color:var(--blue);font-weight:650;cursor:pointer}details p{margin:4px 0}.join{width:100%;height:33px;display:block;color:var(--teal)}
+  .stack{display:grid;grid-template-columns:minmax(0,1fr) 22px minmax(0,1fr) 22px minmax(0,1fr);align-items:stretch;gap:2px;margin:10px 0}.arrow{display:grid;place-items:center;color:var(--teal);font-size:17px}.same-row{margin-top:9px}.answer{padding:9px 11px;border-radius:7px;margin-top:8px}.answer strong{font-size:17px}.final-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px;margin:9px 0}.eq{margin-top:7px;color:var(--teal);font-size:14px;font-weight:650}.short{margin-top:4px}footer{margin-top:14px;color:var(--muted);font-size:13px}
+  @media(max-width:560px){main{padding-top:22px}.panel{border-radius:10px}.controls{gap:6px 10px}.node{padding:6px}.cols3{gap:4px}.stack{grid-template-columns:1fr;gap:0}.arrow{transform:rotate(90deg);height:21px}.final-grid{grid-template-columns:1fr;gap:5px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>从词向量到下一个词</h1>
+  <p class="lead">跟踪「法国 / 的 / 首都 / 是 / 巴黎」在一个可以手算的 Transformer 里怎么走。这里真的算两层、每层两个头，最后给一个小词表打分。先加一个 token，看看前面那一格会不会变。</p>
+  <nav aria-label="小节导航"><a href="#prefix">看因果掩码</a><a href="#qkv">算 Q、K、V</a><a href="#heads">合并多头</a><a href="#layers">走两层</a><a href="#readout">算词表概率</a><a href="#cache">看 KV 缓存</a></nav>
+</header>
+<noscript><p class="panel">请用启用了 JavaScript 的浏览器打开这个 HTML，本页在本地运行，不需要联网。</p></noscript>
+<section class="panel" id="prefix" aria-labelledby="prefix-title">
+  <h2 id="prefix-title">先加上「的」，再看「法国」</h2>
+  <p class="muted">「加入」改变实际输入；点下面的格子只改变你正在检查的位置，不改变输入。本示例最多输入 5 个 token，按固定例句追加。</p>
+  <div class="toolbar"><button type="button" class="main" id="append">加入「的」</button><button type="button" id="latest">查看最后一格</button><button type="button" id="reset">重置</button></div>
+  <div class="tokenstrip" role="group" aria-label="选择位置">
+    <button type="button" data-pos="0" aria-pressed="true"><small>位置 1</small><strong>法国</strong></button>
+    <button type="button" data-pos="1" aria-pressed="false" disabled><small>位置 2</small><strong>的</strong></button>
+    <button type="button" data-pos="2" aria-pressed="false" disabled><small>位置 3</small><strong>首都</strong></button>
+    <button type="button" data-pos="3" aria-pressed="false" disabled><small>位置 4</small><strong>是</strong></button>
+    <button type="button" data-pos="4" aria-pressed="false" disabled><small>位置 5</small><strong>巴黎</strong></button>
+  </div>
+  <p class="status" id="status" role="status" aria-atomic="true"></p>
+  <div class="hint">先保持选中「法国」，点「加入『的』」：第 1 格的权重和向量不会变。再点「的」，你看到的是<strong>另一格发出的查询</strong>，不是「法国」被重新打分后改写了。</div>
+  <h3 class="cause-title">实算对照：两次都检查第 1 格「法国」</h3>
+  <table class="table compact" aria-label="因果掩码下的法国位置比较"><thead><tr><th scope="col">给模型的输入</th><th scope="col">法国能看谁</th><th scope="col">法国的最终向量</th><th scope="col">这里预测「的」</th></tr></thead><tbody id="cause"></tbody></table>
+  <p class="note">训练时目标往右错一格：「法国」这行的目标是「的」。目标用于核对预测，但「法国」这行看不到后面的「的」，这不是偷看答案。</p>
+</section>
+<section class="panel" id="qkv" aria-labelledby="qkv-title">
+  <h2 id="qkv-title">把选中的向量拆成 Q、K、V</h2>
+  <div class="controls">
+    <div class="toggle" role="group" aria-label="选择 Transformer 层"><span class="group-label" aria-hidden="true">检查哪层</span><button type="button" data-layer="0" aria-pressed="true">第 1 层</button><button type="button" data-layer="1" aria-pressed="false">第 2 层</button></div>
+    <div class="toggle" role="group" aria-label="选择注意力头"><span class="group-label" aria-hidden="true">检查哪个头</span><button type="button" data-head="0" aria-pressed="true">头 1</button><button type="button" data-head="1" aria-pressed="false">头 2</button></div>
+  </div>
+  <div class="node blue"><strong id="entry-title"></strong><span class="math code-line" id="entry-math"></span><small id="entry-origin"></small></div>
+  <div class="cards cols3" id="qkv-cards"></div>
+  <p class="note">三个结果来自三组参数。同一层、同一个头，对每个位置都用同样的三组参数。本例把每个 Q、K、V 都设为一维，因此 Q 和 K 的点积写成普通乘法，缩放因子 √1 = 1。</p>
+  <table class="table" aria-label="用选中位置的 Q 给可见位置打分">
+    <colgroup><col style="width:18%"><col style="width:21%"><col style="width:24%"><col style="width:16%"><col style="width:21%"></colgroup>
+    <thead><tr><th scope="col">来源</th><th scope="col">K / V</th><th scope="col">分数 → 取指数</th><th scope="col">权重</th><th scope="col">权重 × V</th></tr></thead><tbody id="attention-rows"></tbody>
+  </table>
+  <p class="eq math" id="attention-sum"></p>
+  <p class="note">权重 = 各自的指数值 ÷ 所有可见位置的指数值之和。一个位置的 V 可能为 0，即使它分到了权重，对这次加和也是 0. 权重是相对于当前查询的一整行比例，不是某个 token 自带的数字。</p>
+</section>
+<section class="panel" id="heads" aria-labelledby="heads-title">
+  <h2 id="heads-title">同一层的两个头并排计算</h2>
+  <p class="muted">它们从同一条输入向量出发，读取同一批允许看见的位置，但 Q、K、V 的参数各有一套。这页用手设参数，看的是训练之后可能长成什么样，不是在页内训练模型。</p>
+  <div class="cards cols2" id="head-pair"></div>
+  <svg class="join" viewBox="0 0 800 33" preserveAspectRatio="none" aria-hidden="true"><path d="M200 0 Q200 17 400 17 Q600 17 600 0 M400 17 V30 M391 23 L400 31 L409 23" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+  <div class="node teal"><strong>只合并同一个位置的两个头</strong><span class="math code-line" id="merge-math"></span><small>拼接后乘输出矩阵：第一维 = 0.20 × 头 1 + 0.10 × 头 2；第二维 = −0.10 × 头 1 + 0.20 × 头 2。</small></div>
+  <details><summary>为什么两个头不必学成一样？</summary><p class="muted">长得一样，只是计算公式和参数形状一样，不是共用同一份参数。通常独立随机初始化；拼接后，输出矩阵也可以给两个头不同的组合系数，所以同一个预测错误传回两个头时，得到的参数更新可以不同。训练不保证每个头都学到独一无二的功能，也可能有冗余。</p></details>
+</section>
+<section class="panel" id="layers" aria-labelledby="layers-title">
+  <h2 id="layers-title">层是串联的：同一个位置一路向上</h2>
+  <p class="muted">第 1 层把各位置的新向量交给第 2 层。第 2 层从这些新向量重新算自己的 Q、K、V，不是直接拿第 1 层的 Q、K、V 来用。</p>
+  <div class="stack" id="layer-stack" aria-label="当前选中位置的两层向量变化"></div>
+  <details><summary>展开当前层：残差和前馈网络的实际数字</summary><p class="note">注意力结果先与本层输入相加，得到 r。这是第一条残差连接；前馈网络只读当前格的 r，输出一个增量，再与 r 相加。这是第二条残差连接。本例略去归一化。</p><p class="math" id="layer-attn"></p><p class="math" id="layer-ff"></p><p class="math" id="layer-output"></p><p class="note">本例前馈网络：先算 h₁ = max(0, r₁ − r₂)、h₂ = max(0, r₁ + r₂)、h₃ = max(0, r₂ − r₁)，再求增量 [0.10h₁ + 0.05h₂, 0.10h₃ + 0.05h₂]。</p></details>
+</section>
+<section class="panel" id="readout" aria-labelledby="readout-title">
+  <h2 id="readout-title">最后一层的向量，怎么变成词表概率？</h2>
+  <p class="muted">输出层给词表里的每一项都算一个分数：用最终向量点乘那项自己的系数，再加偏置。然后在<strong>词表候选</strong>之间做 softmax；这和在注意力里给<strong>输入位置</strong>分权重，是两次不同的归一化。</p>
+  <div class="final-grid">
+    <div class="node blue"><strong id="inspect-title"></strong><span class="vector" id="inspect-vector"></span><small id="inspect-best"></small></div>
+    <div class="node teal"><strong id="inference-title"></strong><span class="vector" id="inference-token"></span><small id="inference-note"></small></div>
+  </div>
+  <table class="table" aria-label="输出层如何给词表各项打分"><colgroup><col style="width:19%"><col style="width:38%"><col style="width:20%"><col style="width:23%"></colgroup><thead><tr><th scope="col">候选 token</th><th scope="col">该项系数 + 偏置</th><th scope="col">分数</th><th scope="col">概率</th></tr></thead><tbody id="vocab-rows"></tbody></table>
+  <p class="note" id="readout-math"></p>
+</section>
+<section class="panel" id="cache" aria-labelledby="cache-title">
+  <h2 id="cache-title">下一步为什么只缓存旧 K、V？</h2>
+  <p class="muted">新位置用<strong>自己的新 Q</strong>，与旧 K 打分，再按权重取旧 V。旧 Q 是用来求旧位置输出的；旧位置都已经算完了，下一步不再需要用它们发问。新位置也会算出自己的 K、V，供自己和未来位置使用。</p>
+  <div class="node amber same-row" id="cache-body"></div>
+  <p class="note short">这里实际比较两条计算路径：整段重新计算，或逐层只计算新增位置并读取已有的 K、V。每层、每个头各自保留自己的 K、V，旧 Q 不传进增量计算。以下仍是每步只加一个 token 的普通因果生成，不涉及丢弃或改写历史。</p>
+</section>
+<footer>这是离线教学模型，数字是手设的，不代表任何实际模型的权重。为便于手算，它把每个 token 的输入向量做成两维、词表缩成 7 项，并省略归一化。表格的小数有舍入，权重计算用的是真实未舍入值。</footer>
+</main>
+<script>
+'use strict';
+const words=['法国','的','首都','是','巴黎'];
+const embeddings={'法国':[1,0],'的':[0,1],'首都':[-1,0],'是':[0,-1],'巴黎':[.15,-.35]};
+const projections=[
+  [[[1,0],[Math.log(4),0],[1,0]],[[0,1],[0,1],[0,1]]],
+  [[[.8,.2],[1,.25],[1,0]],[[0,1],[-.25,1],[0,1]]]
+];
+const vocab=[
+  {token:'法国',w:[-.4,-.4],b:-1}, {token:'的',w:[2,0],b:0},
+  {token:'首都',w:[0,2],b:0}, {token:'是',w:[-2,0],b:0},
+  {token:'巴黎',w:[0,-2],b:0}, {token:'东京',w:[.5,-.5],b:-.6},
+  {token:'〈结束〉',w:[0,0],b:.85}
+];
+const dot=(a,b)=>a.reduce((s,n,i)=>s+n*b[i],0);
+const add=(a,b)=>a.map((n,i)=>n+b[i]);
+const pos=i=>[0,i/10];
+const embedded=i=>add(embeddings[words[i]],pos(i));
+const softmax=logits=>{
+  const peak=Math.max(...logits);
+  const masses=logits.map(n=>Math.exp(n-peak));
+  const total=masses.reduce((s,n)=>s+n,0);
+  return masses.map(n=>n/total);
+};
+const qkv=(x,head)=>{
+  const [q,k,v]=head.map(weights=>dot(x,weights));
+  return {q,k,v};
+};
+function attend(q,readable){
+  const weights=softmax(readable.map(p=>q*p.k));
+  const row=readable.map((p,i)=>({k:p.k,v:p.v,score:q*p.k,mass:Math.exp(q*p.k),weight:weights[i],part:weights[i]*p.v}));
+  return {row,out:row.reduce((s,p)=>s+p.part,0)};
+}
+function blockUpdate(x,a,b){
+  const projected=[.20*a+.10*b,-.10*a+.20*b];
+  const r=add(x,projected);
+  const hidden=[r[0]-r[1],r[0]+r[1],r[1]-r[0]].map(n=>Math.max(0,n));
+  const [h1,h2,h3]=hidden;
+  const ff=[.10*h1+.05*h2,.10*h3+.05*h2];
+  return {projected,r,hidden,ff,out:add(r,ff)};
+}
+function forward(n){
+  const entry=Array.from({length:n},(_,i)=>embedded(i));
+  let input=entry;
+  const layers=projections.map(params=>{
+    const qkvs=params.map(h=>input.map(x=>qkv(x,h)));
+    const heads=qkvs.map(items=>items.map((p,i)=>attend(p.q,items.slice(0,i+1))));
+    const kv=qkvs.map(items=>items.map(({k,v})=>({k,v})));
+    const blocks=input.map((x,i)=>blockUpdate(x,heads[0][i].out,heads[1][i].out));
+    const layer={input,qkvs,kv,heads,blocks};
+    input=blocks.map(r=>r.out);
+    return layer;
+  });
+  return {entry,layers,final:input};
+}
+function appendCached(cache,i){
+  let x=embedded(i);
+  return projections.map((params,l)=>{
+    const pastKV=cache[l];
+    const now=params.map(h=>qkv(x,h));
+    const headResults=now.map(({q,k,v},h)=>attend(q,[...pastKV[h],{k,v}]).out);
+    const update=blockUpdate(x,...headResults);
+    x=update.out;
+    return {now,pastKV,out:x};
+  });
+}
+function readout(x){
+  const scores=vocab.map(w=>dot(x,w.w)+w.b);
+  const probs=softmax(scores);
+  const winner=probs.indexOf(Math.max(...probs));
+  return {scores,probs,winner};
+}
+const $=id=>document.getElementById(id);
+const fmt=(n,d=3)=>String(+n.toFixed(d));
+const vec=v=>`[${v.map(n=>fmt(n)).join(', ')}]`;
+const pc=n=>`${(100*n).toFixed(2)}%`;
+const pretty=n=>Math.abs(n-Math.log(4))<1e-12?'ln(4)':fmt(n);
+const asText=(id,value)=>{$(id).textContent=value;};
+const asHTML=(id,value)=>{$(id).innerHTML=value;};
+const orig=forward(1);
+const next=forward(2);
+let length=1, at=0, layerAt=0, headAt=0;
+const tokenButtons=[...document.querySelectorAll('[data-pos]')];
+const layerButtons=[...document.querySelectorAll('[data-layer]')];
+const headButtons=[...document.querySelectorAll('[data-head]')];
+function pressed(buttons,key,choice){for(const b of buttons)b.setAttribute('aria-pressed',String(+b.dataset[key]===choice));}
+function render(){
+  const sample=forward(length);
+  const layer=sample.layers[layerAt];
+  const p=layer.qkvs[headAt][at];
+  const a=layer.heads[headAt][at];
+  const x=layer.input[at];
+  const qparams=projections[layerAt][headAt];
+  const update=layer.blocks[at];
+  const last=length-1;
+  const flag=at===last?'也是本轮用来预测的位置。':`本轮预测实际用第 ${length} 格「${words[last]}」。`;
+  $('append').disabled=length===words.length;
+  asText('append',length===words.length?'已到示例上限':`加入「${words[length]}」`);
+  for(let i=0;i<tokenButtons.length;i++){
+    tokenButtons[i].disabled=i>=length;
+    tokenButtons[i].title=i>=length?'还未加入输入':`${i===last?'当前输入的最后一格；':''}检查位置 ${i+1}`;
+  }
+  pressed(tokenButtons,'pos',at);
+  pressed(layerButtons,'layer',layerAt);
+  pressed(headButtons,'head',headAt);
+  asText('status',`输入 ${length} 格。正在查看第 ${at+1} 格「${words[at]}」，${flag}`);
+  asHTML('cause',[orig,next].map((s,i)=>{
+    const r=readout(s.final[0]);
+    return `<tr><th scope="row">${i?'法国 / 的':'法国'}</th><td class="words">只有自己</td><td>${vec(s.final[0])}</td><td>${pc(r.probs[1])}</td></tr>`;
+  }).join(''));
+  asText('entry-title',`第 ${layerAt+1} 层 · 第 ${at+1} 格「${words[at]}」的输入向量 x`);
+  asText('entry-math',layerAt===0?`词向量 ${vec(embeddings[words[at]])} + 位置向量 ${vec(pos(at))} = ${vec(x)}`:`第 1 层在同一个位置的输出 = ${vec(x)}`);
+  asText('entry-origin',layerAt===0?'词向量按 token 查表，位置向量按位置查表；两者先相加。':'这里不重新查词表，也不再次加位置向量。');
+  const roles=['Q · 本格发出的查询','K · 参与相关性打分','V · 提供给加权汇总'];
+  asHTML('qkv-cards',Object.values(p).map((n,j)=>{
+    const w=qparams[j];
+    const shown=layerAt===0&&headAt===0&&j===1?`[${pretty(w[0])}, ${fmt(w[1])}]`:vec(w);
+    return `<div class="node"><strong>${roles[j]}</strong><span class="vector">${pretty(n)}</span><small class="math">x · ${shown}</small><small class="math">${fmt(x[0])} × ${pretty(w[0])} + ${fmt(x[1])} × ${fmt(w[1])}</small></div>`;
+  }).join(''));
+  asHTML('attention-rows',sample.entry.map((_,i)=>{
+    const row=a.row[i];
+    const label=`<th scope="row">${i+1} ${words[i]}</th>`;
+    if(!row)return `<tr>${label}<td class="masked" colspan="4">未来位置：已屏蔽，不参与分母</td></tr>`;
+    return `<tr>${label}<td><span class="math-part">K ${pretty(row.k)}</span><span class="math-part">V ${fmt(row.v)}</span></td><td><span class="math-part">${pretty(row.score)}</span><span class="math-part">→ ${fmt(row.mass)}</span></td><td>${pc(row.weight)}</td><td>${fmt(row.part)}</td></tr>`;
+  }).join(''));
+  asText('attention-sum',`头 ${headAt+1} 的输出：${a.row.map(r=>fmt(r.part)).join(' + ')} ≈ ${fmt(a.out)}`);
+  asHTML('head-pair',layer.heads.map((rows,h)=>`<div class="node ${h===headAt?'blue':''}"><strong>头 ${h+1} · 同为位置 ${at+1} 取信息</strong><span class="vector">${fmt(rows[at].out)}</span><small>可见位置的权重：${rows[at].row.map(r=>pc(r.weight)).join(' / ')}</small></div>`).join(''));
+  asText('merge-math',`拼成 ${vec(layer.heads.map(h=>h[at].out))} → 注意力结果 ${vec(update.projected)}`);
+  const stack=[['词向量 + 位置向量',sample.entry[at]],['第 1 层输出',sample.layers[0].blocks[at].out],['第 2 层输出 · 最终向量',sample.final[at]]];
+  asHTML('layer-stack',stack.map(([title,v],i)=>`${i?'<span class="arrow" aria-hidden="true">→</span>':''}<div class="node ${i===2?'teal':''}"><strong>${title}</strong><span class="vector">${vec(v)}</span></div>`).join(''));
+  asText('layer-attn',`r = 本层输入 ${vec(x)} + 注意力结果 ${vec(update.projected)} ≈ ${vec(update.r)}`);
+  asText('layer-ff',`前馈中间值 ${vec(update.hidden)} → 前馈增量 ${vec(update.ff)}`);
+  asText('layer-output',`本层输出 = r + 前馈增量 ≈ ${vec(update.out)}`);
+  const peek=readout(sample.final[at]);
+  const actual=readout(sample.final[last]);
+  asText('inspect-title',`下面的表：第 ${at+1} 格「${words[at]}」`);
+  asText('inspect-vector',vec(sample.final[at]));
+  asText('inspect-best',`这格的下一项最高：${vocab[peek.winner].token} ${pc(peek.probs[peek.winner])}`);
+  asText('inference-title',`这轮生成真正读：最后一格「${words[last]}」`);
+  asText('inference-token',vocab[actual.winner].token);
+  asText('inference-note',`如果总选最大概率项，选它（${pc(actual.probs[actual.winner])}）。${at===last?'和左侧是同一格。':'左侧是你单独查看的另一格。'}`);
+  asHTML('vocab-rows',vocab.map((item,i)=>`<tr${i===peek.winner?' class="winner"':''}><th scope="row">${item.token}</th><td>${vec(item.w)} + ${fmt(item.b)}</td><td>${fmt(peek.scores[i])}</td><td>${pc(peek.probs[i])}${i===peek.winner?' · 第一':''}</td></tr>`).join(''));
+  const winner=vocab[peek.winner];
+  asText('readout-math',`例：${winner.token}的分数 = 最终向量 ${vec(sample.final[at])} · 系数 ${vec(winner.w)} + 偏置 ${fmt(winner.b)} ≈ ${fmt(peek.scores[peek.winner])}。对所有候选分数取指数并除以总和，即得概率。`);
+  if(length===1){
+    asText('cache-body','当前只有一格，没有历史 K、V 可缓存。点上面的「加入『的』」后，这里会展示两条路径算出的结果。');
+    return;
+  }
+  const cache=forward(last).layers.map(l=>l.kv);
+  const resumed=appendCached(cache,last);
+  asHTML('cache-body',`<strong>只追加第 ${length} 格「${words[last]}」</strong><table class="table compact" aria-label="批量与 KV 缓存增量计算对照"><thead><tr><th scope="col">层</th><th scope="col">每个头读取</th><th scope="col">完整计算</th><th scope="col">用 KV 缓存</th></tr></thead><tbody>${resumed.map((step,i)=>`<tr><th scope="row">第 ${i+1} 层</th><td class="words">${step.pastKV[0].length} 组旧 K、V<br>加本步新 Q、K、V</td><td>${vec(sample.layers[i].blocks[last].out)}</td><td>${vec(step.out)}</td></tr>`).join('')}</tbody></table><p class="note">例如在你选的第 ${layerAt+1} 层、头 ${headAt+1}：上一位置留下 K = ${fmt(resumed[layerAt].pastKV[headAt][last-1].k)}、V = ${fmt(resumed[layerAt].pastKV[headAt][last-1].v)}；新位置带来的 Q = ${fmt(resumed[layerAt].now[headAt].q)}。这里的缓存对照始终检查新增的最后一格。</p>`);
+}
+$('append').addEventListener('click',()=>{if(length<words.length){length++;render();if(length===words.length)$('latest').focus();}});
+$('latest').addEventListener('click',()=>{at=length-1;render();tokenButtons[at].focus();});
+$('reset').addEventListener('click',()=>{length=1;at=0;layerAt=0;headAt=0;render();$('append').focus();});
+for(const [i,b] of tokenButtons.entries()){
+  b.addEventListener('click',()=>{if(i<length){at=i;render();}});
+  b.addEventListener('keydown',e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    e.preventDefault();
+    at=e.key==='Home'?0:e.key==='End'?length-1:Math.max(0,Math.min(length-1,i+(e.key==='ArrowRight'?1:-1)));
+    render();tokenButtons[at].focus();
+  });
+}
+for(const [i,b] of layerButtons.entries())b.addEventListener('click',()=>{layerAt=i;render();});
+for(const [i,b] of headButtons.entries())b.addEventListener('click',()=>{headAt=i;render();});
+render();
+</script>
+</body>
+</html>
