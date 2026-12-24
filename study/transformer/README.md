@@ -4,7 +4,7 @@
 
 给模型 `法国 / 的 / 首都 / 是`，它怎么知道接下来更可能是「巴黎」，而不是「东京」？我们沿着[「拆开 Transformer」交互网络图](demos/transformer-matrix-lab.html)，从上到下走一遍。这里讲的是用于生成文本的**仅含解码器的 Transformer**；分词、参数和概率是教学设定，不代表真实模型。
 
-想从数字出发，可以打开[「Transformer 矩阵流水线」](demos/transformer-matrix-flow.html)：它沿用原图的节点和参数，从词嵌入矩阵一路列出两层的运算、矩阵形状和实际数值，直到词表概率。点选一个 token，可以沿途追踪同一行。
+想看这些步骤怎么写成代码，可以打开[「用 PyTorch 拆开 Transformer」](demos/transformer-matrix-flow.html)。它用原图的示例参数，从词嵌入矩阵一路算到词表概率。代码注释与原图节点对应；复制两段代码到同一个 Python 文件就能运行。
 
 ```text
 法国 / 的 / 首都 / 是
@@ -26,7 +26,7 @@ LM head                           把每行变成词表分数
 生成时读最后一行，选择下一个 token
 ```
 
-阅读时记住一条线索：**第 4 行从头到尾都对应「是」，变化的是这一行里的数字。** 输入 100 个 token，每个块就有 100 行输入、100 行输出。头数不是行数；两个头不是各管一半 token，而是各自为所有位置计算一份结果。交互图旁边还有[自注意力与 MLP 入门](demos/transformer-attention-mlp.html)和[逐步生成与 KV 缓存](demos/transformer-from-qkv-to-token.html)两份离线入门演示，它们各自使用不同的教学参数。本文和矩阵流水线的实算数字都与交互网络图一致。
+阅读时记住一条线索：**第 4 行从头到尾都对应「是」，变化的是这一行里的数字。** 输入 100 个 token，每个块就有 100 行输入、100 行输出。头数不是行数；两个头不是各管一半 token，而是各自为所有位置计算一份结果。交互图旁边还有[自注意力与 MLP 入门](demos/transformer-attention-mlp.html)和[逐步生成与 KV 缓存](demos/transformer-from-qkv-to-token.html)两份离线入门演示，它们各自使用不同的教学参数。本文和 PyTorch 示例使用的都是交互网络图里的同一组数值。
 
 [原来的问题：经典结构图上的三个注意力框是什么？](faq.md#经典-transformer-图里为什么有三个注意力框框底三根箭头是三个头吗)
 
