@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拆开 VLM｜图像和文字怎样进入模型</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #eff3fa; --white: #fff; --ink: #162945; --muted: #4d627d;
+  --line: #d1dbec; --blue: #254aa8; --pale: #e7eeff;
+  --navy: #182d50; --ice: #edf3ff; --wire: #a4b8dc;
+  --text-mark: #257de0; --image-mark: #f47230;
+  --text-on-board: #338ced; --image-on-board: #e76624;
+  --text-tint: #e8f0ff; --image-tint: #fff1e4;
+  --sans: "Avenir Next", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.62 var(--sans); }
+main { max-width: 1230px; margin: auto; padding: 30px clamp(14px,4vw,48px) 26px; }
+h1, h2, h3, p, figure { margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: var(--blue); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+code, .shape, .notation { font-family: var(--mono); overflow-wrap: anywhere; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.top { display: flex; justify-content: space-between; align-items: end; gap: 12px 30px; margin-bottom: 19px; }
+h1 { font-size: clamp(33px,5.6vw,57px); letter-spacing: -.045em; line-height: 1.13; font-weight: 750; }
+.top p { margin-top: 8px; color: var(--muted); }
+.example { flex: none; padding-left: 12px; border-left: 2px solid #9fb3d7; font-size: 13px; color: var(--muted); }
+.example strong { display: block; color: var(--ink); font-size: 14px; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px 14px; margin: 0 0 12px; }
+.tabs { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--line); background: #e4ebf7; border-radius: 9px; }
+.tab { border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 6px 12px; min-height: 38px; font-size: 14px; }
+.tab:hover { background: #f5f8fe; }
+.tab[aria-selected="true"] { background: var(--white); border-color: #98add3; color: var(--blue); font-weight: 750; }
+.toolbar-note { color: var(--muted); font-size: 13px; }
+.work { display: grid; grid-template-columns: minmax(0,1.33fr) minmax(0,1fr); gap: 12px; align-items: start; }
+.board { min-width: 0; background: var(--navy); color: var(--ice); border-radius: 17px 4px 4px 17px; padding: clamp(13px,2.4vw,22px); }
+.board :focus-visible { outline-color: #f2f6ff; }
+.board-head { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 12px; }
+.board h2 { font-size: 17px; }
+.board-head p, .board-note { color: #c9d8f4; font-size: 12px; }
+.flow { display: block; width: 100%; height: 16px; color: var(--wire); }
+.flow.join { height: 23px; }
+.flow path { fill: none; stroke: currentColor; stroke-width: 1.3; vector-effect: non-scaling-stroke; }
+.flow polygon { fill: currentColor; }
+.lanes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.lane { min-width: 0; }
+.lane h3 { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; color: var(--ice); font-size: 13px; font-weight: 700; }
+.lane h3::before { content: ''; width: 9px; height: 9px; background: var(--route); display: block; flex: none; }
+.visual { --route: var(--image-on-board); }
+.textual { --route: var(--text-on-board); }
+.textual h3::before { border-radius: 100%; }
+.node { width: 100%; min-width: 0; min-height: 42px; padding: 7px 9px; text-align: left; line-height: 1.34; background: #233d65; color: var(--ice); border: 1px solid #627da9; border-radius: 5px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.lane .node { border-left: 3px solid var(--route); }
+.node:hover { border-color: #e6edfc; }
+.node[aria-pressed="true"] { background: #dfeaff; color: #142f62; border-color: #e6edfc; }
+.lane .node[aria-pressed="true"] { border-left-color: var(--route); }
+.node strong { font-size: 14px; font-weight: 720; }
+.node .shape { color: #d0ddf7; font-size: 12px; }
+.node[aria-pressed="true"] .shape { color: #365584; }
+.node.source { min-height: 79px; }
+.node.source.surface-visual { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 5px 8px; }
+.node .source-body { display: block; min-width: 0; }
+.node .source-body strong, .node .source-body .shape { display: block; }
+.cup { width: clamp(42px,7vw,78px); height: auto; display: block; border-radius: 3px; }
+.fusion { padding: 8px; border: 1px solid #708ab6; border-radius: 9px; }
+.fusion-caption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 3px 8px; margin-bottom: 5px; color: #dae5fb; font-size: 12px; }
+.fusion .node { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 5px 8px; }
+.port { display: flex; justify-content: center; align-items: center; gap: 4px; color: #dfebfd; font: 11px/1.3 var(--mono); min-height: 20px; }
+.port i { width: 7px; height: 7px; background: var(--route); display: block; }
+.port.textual i { border-radius: 100%; }
+.lower { max-width: 76%; margin: 0 auto; }
+.lower .node { flex-direction: row; align-items: center; justify-content: space-between; gap: 5px 9px; }
+.board-note { margin-top: 8px; }
+.inspector { min-width: 0; position: sticky; top: 12px; background: var(--white); border: 1px solid var(--line); border-radius: 4px 17px 17px 4px; padding: clamp(14px,2.5vw,24px); scroll-margin-top: 12px; }
+.context { color: var(--blue); font-size: 13px; font-weight: 720; margin-bottom: 4px; }
+.inspector h2 { font-size: clamp(21px,2.6vw,29px); letter-spacing: -.025em; line-height: 1.25; margin-bottom: 8px; }
+.inspector h2:focus { outline: none; }
+.inspector p + p { margin-top: 8px; }
+.note { color: var(--muted); font-size: 13px; }
+.formula { margin: 10px 0; padding: 8px 9px; border-left: 3px solid var(--blue); background: #eff4fd; font: 600 13px/1.55 var(--mono); overflow-wrap: anywhere; }
+.strip { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0; }
+.strip span { min-width: 34px; border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 4px; padding: 4px 6px; text-align: center; font: 600 12px/1.35 var(--mono); }
+.strip .v { border-bottom-color: var(--image-mark); background: var(--image-tint); }
+.strip .t { border-bottom-color: var(--text-mark); background: var(--text-tint); border-radius: 12px 12px 4px 4px; }
+.attention { border-spacing: 2px; width: 100%; table-layout: fixed; text-align: center; font: 12px/1.3 var(--mono); margin: 9px 0; }
+.attention caption { text-align: left; margin-bottom: 4px; font: 13px/1.4 var(--sans); color: var(--muted); }
+.attention th { padding: 2px; }
+.attention th[scope="col"] { border-bottom: 2px solid var(--text-mark); }
+.attention th.v[scope="col"] { border-bottom-color: var(--image-mark); }
+.attention td { height: 24px; padding: 2px; border: 1px solid transparent; background: #ebf0f9; }
+.attention td.v { background: var(--image-tint); }
+.attention td.no { background: var(--white); border-color: #dce4f2; color: var(--muted); }
+.attention tr.last th { border-bottom: 2px solid var(--blue); }
+.freeze { display: inline-flex; gap: 7px; align-items: center; margin: 4px 0; font-size: 14px; font-weight: 650; }
+.freeze input { accent-color: var(--blue); width: 16px; height: 16px; }
+.gradient-note { padding: 7px 9px; margin: 6px 0; background: var(--pale); border-radius: 4px; font-size: 13px; }
+.back-flow { display: none; font-size: 13px; margin-top: 10px; }
+.training { margin-top: 17px; border-top: 2px solid #b6c5df; }
+.training h2 { font-size: 17px; margin: 8px 0 7px; }
+.stage-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.stage { border-left: 2px solid #91a8d0; padding: 2px 8px 3px 10px; min-width: 0; }
+.stage h3 { font-size: 14px; }
+.stage p, footer { color: var(--muted); font-size: 13px; }
+footer { margin-top: 15px; }
+@media (max-width: 815px) {
+  .work { grid-template-columns: minmax(0,1fr); }
+  .board, .inspector { border-radius: 11px; }
+  .inspector { position: static; }
+  .back-flow { display: inline-block; }
+}
+@media (max-width: 580px) {
+  main { padding-top: 17px; }
+  .top { flex-direction: column; align-items: start; gap: 8px; margin-bottom: 11px; }
+  .example { font-size: 12px; }
+  .example strong { display: inline; font-size: 12px; margin-right: 4px; }
+  .toolbar { display: block; }
+  .toolbar-note { margin-top: 3px; }
+  .board-head { margin-bottom: 8px; }
+  .lanes { gap: 6px; }
+  .node { padding: 6px; }
+  .node strong { font-size: 13px; }
+  .node .shape { font-size: 11px; }
+  .node.source.surface-visual { grid-template-columns: minmax(0,1fr) 37px; gap: 2px; }
+  .cup { width: 100%; }
+  .fusion, .board { padding: 8px; }
+  .lower { max-width: 100%; }
+  .stage-grid { grid-template-columns: minmax(0,1fr); gap: 6px; }
+}
+@media (forced-colors: active) {
+  .node[aria-pressed="true"], .tab[aria-selected="true"] { border: 2px solid Highlight; }
+  .attention td.no { border-style: dashed; }
+  .lane h3::before, .port i { border: 1px solid CanvasText; }
+}
+@media print {
+  body { background: white; }
+  main { max-width: none; padding: 0; }
+  .toolbar, .back-flow, .freeze { display: none; }
+  .panel[hidden] { display: block !important; }
+  .panel + .panel { margin-top: 13px; }
+  .work { grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); }
+  .board, .node, .node[aria-pressed="true"] { background: white; color: black; border-color: #aab5c6; }
+  .board h3, .board p, .port, .fusion-caption, .node .shape { color: #273b5b !important; }
+  .board { break-inside: avoid; border: 1px solid #aab5c6; }
+  .inspector { position: static; }
+}
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+  <div><h1>拆开 VLM</h1><p>从图块和词嵌入走到文字答案。两种架构，同一张图、同一个问题。</p></div>
+  <div class="example"><strong>教学前缀</strong>2 行图像向量 + 4 行文字向量 · 主干宽度 4</div>
+</header>
+<noscript><p>请在启用了 JavaScript 的浏览器中打开，可离线切换两张流程图。</p>
+<p><b>同一输入序列：</b>图像编码并投影，和文字词嵌入沿位置轴拼成 6 行；回答位置通过因果自注意力读取图文。</p>
+<p><b>交叉注意力：</b>4 行文字保留在解码器，2 行图像独立提供 K/V；文字的 Q 读取图像，然后预测文字答案。</p></noscript>
+<div id="lesson" hidden>
+  <div class="toolbar">
+    <div class="tabs" role="tablist" aria-label="图文融合架构">
+      <button type="button" class="tab" id="tab-joint" role="tab" aria-controls="panel-joint" aria-selected="true" tabindex="0" data-mode="joint">同一输入序列</button>
+      <button type="button" class="tab" id="tab-cross" role="tab" aria-controls="panel-cross" aria-selected="false" tabindex="-1" data-mode="cross">交叉注意力</button>
+    </div>
+    <p class="toolbar-note">点开流程节点，查看向量怎么变、谁读谁。</p>
+  </div>
+  <section class="panel" id="panel-joint" role="tabpanel" aria-labelledby="tab-joint"></section>
+  <section class="panel" id="panel-cross" role="tabpanel" aria-labelledby="tab-cross" hidden></section>
+  <p class="sr-only" id="status" role="status" aria-live="polite"></p>
+  <section class="training" aria-labelledby="train-title">
+    <h2 id="train-title">结构回答「怎么读图」；训练回答「怎么学会用图」</h2>
+    <div class="stage-grid">
+      <div class="stage"><h3>预训练 · 学图文对应</h3><p>输入图片和文本前缀，预测标题、描述或后续文字。描述是目标，不是拿来替换图片的输入。</p></div>
+      <div class="stage"><h3>SFT · 练习按指令看图</h3><p>输入图像和问题，用参考回答监督文字生成。常见做法是只在助手回答的目标位置算 loss。</p></div>
+      <div class="stage"><h3>RL · 用图片核对结果</h3><p>模型先作答，再按可验证事实或操作结果给奖励。只评价文字是否通顺，可能奖励没看图的猜测。</p></div>
+    </div>
+  </section>
+</div>
+<footer>这是形状和数据路径示意，不运行模型。只画预测第一个答案 token 前的输入，省略特殊 token。<a href="../vlm.md">阅读 VLM 导读</a> · <a href="transformer-matrix-lab.html">回到「拆开 Transformer」</a></footer>
+</main>
+<script>
+(() => {
+'use strict';
+const el = id => document.getElementById(id);
+const modes = ['joint', 'cross'];
+const titles = {joint:'同一输入序列',cross:'交叉注意力'};
+const state = {mode:'joint',node:{joint:'stack',cross:'cross-attn'},frozen:false};
+const words = ['杯子','是','什么颜色','？'];
+const seq = (kind, n) => Array.from({length:n}, (_,i) => `${kind}${i+1}`);
+const patches = seq('I',2);
+const text = seq('T',4);
+const joint = [...patches,...text];
+const cup = `<svg class="cup" viewBox="0 0 140 70" aria-hidden="true"><rect width="140" height="70" fill="#f7e8d7"/><path d="M0 48h140v22H0z" fill="#ded1c6"/><ellipse cx="72" cy="57" rx="39" ry="5" fill="#c4ae9e"/><path d="M88 26h14q14 1 9 12-4 9-22 8" fill="none" stroke="#a52738" stroke-width="5"/><path d="M44 20h51l-6 29q-1 7-9 8H59q-8-1-10-8z" fill="#bd3343"/><ellipse cx="69" cy="20" rx="26" ry="7" fill="#e45c63"/><ellipse cx="69" cy="20" rx="20" ry="3.5" fill="#8e2e38"/><path d="M51 31l4 17" stroke="#f08889" stroke-width="3" stroke-linecap="round"/><path d="M70 0v70" stroke="#273d61" stroke-width="2" stroke-dasharray="4 4"/></svg>`;
+const down = `<svg class="flow" viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true"><path d="M200 0v11"/><polygon points="197,10 203,10 200,16"/></svg>`;
+const join = `<svg class="flow join" viewBox="0 0 400 23" preserveAspectRatio="none" aria-hidden="true"><path d="M100 0v8h200V0 M200 8v10"/><polygon points="197,17 203,17 200,23"/></svg>`;
+const duplicate = `<svg class="flow" viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true"><path d="M100 0v11 M300 0v11"/><polygon points="97,10 103,10 100,16"/><polygon points="297,10 303,10 300,16"/></svg>`;
+const node = (key,title,shape,options={}) => `<button type="button" class="node${options.className ? ' '+options.className : ''}" aria-pressed="false" data-node="${key}"><span class="source-body"><strong>${title}</strong><span class="shape">${shape}</span></span>${options.graphic || ''}</button>`;
+const top = `<div class="lanes">
+  <div class="lane visual"><h3>图像：从像素计算</h3>
+    ${node('image','一张杯子的图片','14 × 28 × 3',{className:'source surface-visual',graphic:cup})}${down}
+    ${node('patch','切成图块，线性投影','2 × 588 → 2 × dᵥ')}${down}
+    ${node('vision','ViT 编码，再对齐宽度','图像 Hᵥ：2 × 4')}
+  </div>
+  <div class="lane textual"><h3>文字：按编号查表</h3>
+    ${node('prompt','杯子是什么颜色？','用户问题',{className:'source'})}${down}
+    ${node('ids','分词，得到 token ID','4 个整数编号')}${down}
+    ${node('wte','wte 词嵌入查表','文字 Hₜ：4 × 4')}
+  </div>
+</div>`;
+const lower = `<div class="lower">${down}${node('head','LM head：预测文字','词表 logits')}${down}${node('loss','对照答案，计算训练 loss','目标：红色')}</div>`;
+const graph = {
+  joint: top + join + `<div class="fusion"><div class="fusion-caption"><span>同一条位置序列</span><span>图像在问题前</span></div>
+    ${node('stack','沿位置轴拼接，不是向量相加','H：6 × 4')}${down}
+    ${node('self','因果自注意力：从同一 H 取 Q/K/V','打分：6 × 6')}</div>` + lower,
+  cross: top + duplicate + `<div class="lanes">
+      <div class="lane visual">${node('memory','单独保留视觉信息','图像出 K、V')}</div>
+      <div class="lane textual">${node('causal','先做文本因果自注意力','4 行文字出 Q')}</div>
+    </div><div class="lanes"><span class="port visual"><i></i>图像 K/V</span><span class="port textual"><i></i>文字 Q</span></div>${duplicate}
+    <div class="fusion"><div class="fusion-caption"><span>两条序列，层内读取</span><span>图像行不进入文本序列</span></div>
+      ${node('cross-attn','交叉注意力：文字 Q 读取图像 K/V','打分：4 × 2')}</div>` + lower
+};
+const formula = content => `<div class="formula">${content}</div>`;
+const strip = (items,label) => `<div class="strip" aria-label="${label}">${items.map(t => `<span class="${t.startsWith('I')?'v':'t'}">${t}</span>`).join('')}</div>`;
+function matrix(rows,cols,canRead,desc) {
+  return `<table class="attention"><caption>${desc} · 行是 Q，列是 K</caption>
+  <thead><tr><th scope="col">Q / K</th>${cols.map(k=>`<th scope="col" class="${k.startsWith('I')?'v':''}">${k}</th>`).join('')}</tr></thead>
+  <tbody>${rows.map((q,i)=>`<tr class="${i===rows.length-1?'last':''}"><th scope="row">${q}</th>${cols.map((k,j)=>canRead(i,j)?`<td class="${k.startsWith('I')?'v':''}" aria-label="可读">✓</td>`:'<td class="no" aria-label="屏蔽">—</td>').join('')}</tr>`).join('')}</tbody></table>`;
+}
+const explain = {
+  image: {label:'图像输入',title:'像素不是词表编号',body:`<p>这个算例故意把图片缩到高 14 × 宽 28 像素，用来只画两块。实际图片可以更大，通常先按处理器规则缩放、裁切或补齐。</p>${formula('14 × 28 × 3 像素 → 两个不重叠的 14 × 14 × 3 图块')}<p class="note">图中的虚线是分块边界，不是物体边界。一个杯子可以跨好几个图块。</p>`},
+  patch: {label:'图像输入',title:'每一块用同一套权重',body:`<p>把每块 RGB 像素展成 588 个数。用共享的线性层把每块映射成视觉宽度 <code>dᵥ</code>，也可用步长等于图块大小的卷积实现。</p>${formula('(2 × 588) · W_patch(588 × dᵥ) → 2 × dᵥ')}<p class="note">它和 wte 不一样：不是「用编号选一行」，而是「用像素数值计算一行」。两张图的像素不同，得到的向量也可以不同。</p>`},
+  vision: {label:'图像输入',title:'从图块向量到视觉信息',body:`<p>ViT 使用空间位置与视觉自注意力，让图块之间交换信息。这里把两行保留下来，再用投影层对齐宽度。</p>${formula('2 × dᵥ → ViT →（可选：合并图块）→ projector → Hᵥ(2 × 4)')}<p class="note">真实尺寸举例：336 × 336 的图用 14 × 14 切出 576 块；若每 2 × 2 块合成一行，则是 144 行。具体数量由图像处理规则决定。</p>`},
+  prompt: {label:'文字输入',title:'问题是一条条件，不是答案',body:`<p>两种架构都用同一个问题：「杯子是什么颜色？」图像与问题一起定义任务。目标「红色」单独用于监督，不是被预测位置可以偷看的条件。</p><p class="note">图里只画预测第一个答案 token 前的前缀。实际格式可能还包含图像边界、角色标记和助手开头。</p>`},
+  ids: {label:'文字输入',title:'分词只产生编号',body:`<p>示意分词为 ${words.join(' / ')}。先用词表把这 4 个 token 映射成编号，编号本身不承载图像信息。</p>${strip(text,'文字位置 T1 到 T4')}<p class="note">这不是某个真实 tokenizer 的分词结果。</p>`},
+  wte: {label:'文字输入',title:'wte：一个编号拿一行',body:`<p>每个 token ID 选出嵌入表的一行。4 个 token，得到 4 条同宽向量；表里的数在训练时学习。</p>${formula('4 个 token ID → wte 查表 → Hₜ(4 × 4)')}<p class="note">这一步沿用「拆开 Transformer」。图区不读这张表，文本与图片只是到了主干前有兼容的表示。</p>`},
+  stack: {label:'同一输入序列',title:'2 行图像 + 4 行文字 = 6 行',body:`<p>两路先各自编码，再按提示词里的位置拼接。<b>增加的是行数，不是每行宽度。</b> 教学例里图像放在问题前。</p>${strip(joint,'统一序列：I1 I2 T1 T2 T3 T4')}${formula('H = concat(Hᵥ, Hₜ, dim=位置) → 6 × 4')}<p class="note">图像和文字的来源没有被相加抹掉。实际模型用图像槽位和输入模板安排位置，也可以交错放多张图片。</p>`},
+  self: {label:'同一输入序列',title:'最后一行的 Q 能读到图像',body:`<p>从同一份 H 投影 Q、K、V。以普通因果掩码为例，<b>T4</b> 可以读前面的两行图像和所有问题 token，再预测回答的第一个 token。</p>${matrix(joint,joint,(i,j)=>j<=i,'因果可见性（✓ 可读，— 屏蔽）')}<p class="note">前面的图像行不能在这层读取后面的文字。这不妨碍视觉塔内部已经让图块彼此交流。这里只画可见性，不是实际注意力权重。</p>`},
+  memory: {label:'交叉注意力',title:'视觉信息单独做 K、V',body:`<p>图像编码结果 <code>Hᵥ</code> 不插进文本位置。交叉注意力把它投影成自己的 K、V，请求者则是文字一侧。</p>${formula('Kᵥ = Hᵥ · W_K　　Vᵥ = Hᵥ · W_V')}<p class="note">两路输入的初始宽度不一定相同；Q 和 K 的单头打分维度才必须相容。本例两路都用 4 维，只为容易对照。</p>`},
+  causal: {label:'交叉注意力',title:'文字先在自己的序列里交流',body:`<p>解码器仍对文字做因果自注意力，问题最后一行读取前面的文字。随后某些层提供交叉注意力，让文字 Q 额外去读图像。</p>${formula('4 行文字 → 文本自注意力（4 × 4） → 仍是 4 行')}<p class="note">这张文本自注意力表与下一步的 4 × 2 跨模态表是两张不同的表。</p>`},
+  'cross-attn': {label:'交叉注意力',title:'4 行文字查询，读取 2 行图像',body:`<p><b>文字出 Q；图片出 K/V。</b> 文本解码器每一行对两行图像打分，把读回的图像信息加回文本隐藏状态。输出依然只有这 4 个文本位置。</p>${formula('Qₜ · Kᵥᵀ → 4 × 2 打分<br>softmax(打分) · Vᵥ → 4 行读取结果')}${matrix(text,patches,()=>true,'跨模态可见性（✓ 可读）')}<p class="note">示例里图像是已知条件，所以问题的四行都允许读这两行图像。这里只画交叉注意力，不替代文本因果掩码。</p>`},
+  head: {label:'文字输出',title:'能看图，输出仍然是文字',body:`<p>LM head 把最终隐藏向量变成文字词表 logits。预测第一个回答 token 时，看前缀的最后位置；实际对话通常用助手开头作为这一步的读出位置。</p>${formula('最后位置的隐藏状态(1 × 4) × W_vocab(4 × 词表大小) → logits')}<p class="note">输入的模态和输出的模态是两回事。这个模型没有用文字词表去预测下一个图块。</p>`},
+  loss: {label:'文字监督与反向传播',title:'只算文字 loss，也能训练视觉层',body:`<p>对照正确答案「红色」。训练完整回答时，前面的正确回答 token 可以作为条件，因果掩码禁止读取当前目标或更后面的答案。图像是条件，不是文字目标。</p>${formula('示意：loss = −log p(「红色」 | 图片, 问题)')}<label class="freeze"><input type="checkbox" data-freeze> 冻结视觉塔（包括图块投影）</label><div class="gradient-note" data-gradient aria-live="polite"></div><p class="note">箭头在流程图上表示前向数据流。这里单独看梯度。示例假设图像投影层与语言主干都参与训练；冻结是训练策略，不是融合架构的限制。</p>`}
+};
+function mount(mode) {
+  el(`panel-${mode}`).innerHTML = `<div class="work">
+    <section class="board" aria-labelledby="network-${mode}"><div class="board-head"><h2 id="network-${mode}" tabindex="-1">${titles[mode]}：前向数据流</h2><p>从上往下读，箭头表示数据去向。</p></div>
+    ${graph[mode]}<p class="board-note">I = 图像行，T = 文字行。形状只计算答案出现前的前缀。</p></section>
+    <section class="inspector" aria-labelledby="detail-title-${mode}"><p class="context" id="detail-context-${mode}"></p><h2 id="detail-title-${mode}" tabindex="-1"></h2><div id="detail-body-${mode}"></div><a class="back-flow" href="#network-${mode}">回到流程图</a></section>
+  </div>`;
+}
+function paintGradient(mode) {
+  const body = el(`detail-body-${mode}`);
+  const check = body.querySelector('[data-freeze]');
+  if (!check) return;
+  check.checked = state.frozen;
+  body.querySelector('[data-gradient]').textContent = state.frozen
+    ? 'loss → 文字主干 → 视觉投影层；冻结的视觉塔不更新。图片依然参与前向计算。'
+    : 'loss → 文字主干 → 读取图像的注意力 → 视觉投影层 → 未冻结的视觉塔。';
+}
+function paintDetail(mode) {
+  const key = state.node[mode];
+  const data = explain[key];
+  for (const b of el(`panel-${mode}`).querySelectorAll('[data-node]')) b.setAttribute('aria-pressed', String(b.dataset.node === key));
+  el(`detail-context-${mode}`).textContent = data.label;
+  el(`detail-title-${mode}`).textContent = data.title;
+  el(`detail-body-${mode}`).innerHTML = data.body;
+  paintGradient(mode);
+}
+function activate(mode) {
+  state.mode = mode;
+  for (const id of modes) {
+    const enabled = mode === id;
+    el(`panel-${id}`).hidden = !enabled;
+    el(`tab-${id}`).setAttribute('aria-selected', String(enabled));
+    el(`tab-${id}`).tabIndex = enabled ? 0 : -1;
+  }
+  paintDetail(mode);
+  el('status').textContent = `当前流程：${titles[mode]}。${explain[state.node[mode]].title}`;
+}
+for (const mode of modes) {
+  mount(mode);
+  paintDetail(mode);
+}
+el('lesson').addEventListener('click', e => {
+  const tab = e.target.closest('[data-mode]');
+  if (tab) { activate(tab.dataset.mode); return; }
+  const b = e.target.closest('[data-node]');
+  if (!b) return;
+  state.node[state.mode] = b.dataset.node;
+  paintDetail(state.mode);
+  el('status').textContent = explain[b.dataset.node].title;
+  if (matchMedia('(max-width: 815px)').matches) {
+    const heading = el(`detail-title-${state.mode}`);
+    heading.closest('.inspector').scrollIntoView({block:'start'});
+    heading.focus({preventScroll:true});
+  }
+});
+el('lesson').addEventListener('change', e => {
+  if (!e.target.matches('[data-freeze]')) return;
+  state.frozen = e.target.checked;
+  for (const mode of modes) paintGradient(mode);
+});
+el('lesson').addEventListener('keydown', e => {
+  if (!e.target.matches('[role="tab"]') || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+  e.preventDefault();
+  const next = e.key === 'Home' ? 'joint' : e.key === 'End' ? 'cross' : state.mode === 'joint' ? 'cross' : 'joint';
+  activate(next);
+  el(`tab-${next}`).focus();
+});
+activate('joint');
+el('lesson').hidden = false;
+})();
+</script>
+</body>
+</html>

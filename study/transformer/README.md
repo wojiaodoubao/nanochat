@@ -6,6 +6,8 @@
 
 想看这些步骤怎么写成代码，可以打开[「用 PyTorch 拆开 Transformer」](demos/transformer-matrix-flow.html)。它用原图的示例参数，从词嵌入矩阵一路算到词表概率。代码注释与原图节点对应；复制两段代码到同一个 Python 文件就能运行。
 
+如果输入里还有图片，接着读[「拆开 VLM」](vlm.md)，或打开[互动流程图](demos/vlm-training-flow.html)对照同一输入序列和交叉注意力。
+
 ```text
 法国 / 的 / 首都 / 是
         ↓
