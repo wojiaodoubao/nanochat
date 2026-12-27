@@ -6,6 +6,8 @@
 
 想看这些步骤怎么写成代码，可以打开[「用 PyTorch 拆开 Transformer」](demos/transformer-matrix-flow.html)。它用原图的示例参数，从词嵌入矩阵一路算到词表概率。代码注释与原图节点对应；复制两段代码到同一个 Python 文件就能运行。
 
+想看一个 token 怎样在多个前馈网络之间选路，接着读[「拆开 MoE」](moe.md)，或打开[专家路由交互图](demos/moe-routing-lab.html)。
+
 ```text
 法国 / 的 / 首都 / 是
         ↓

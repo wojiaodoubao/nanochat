@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拆开 MoE：一个 token 怎样选择专家</title>
+<style>
+:root{color-scheme:light;--paper:#f3f6fa;--ink:#203044;--muted:#4d6077;--line:#bbc8d8;--violet:#503091;--lit:#eee7ff;--white:#fff;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:30px clamp(12px,4vw,40px) 25px}h1,h2,h3,p,figure{margin:0}p{max-width:72ch}a{color:var(--violet);text-underline-offset:3px}button{font:inherit;color:inherit;cursor:pointer}button,summary,pre{border-radius:5px}:is(button,a,summary,pre):focus-visible{outline:3px solid var(--violet);outline-offset:3px}header a,.caption,.counter,.legend{font-size:13px;color:var(--muted)}h1{font-size:clamp(32px,6vw,51px);line-height:1.12;letter-spacing:-.04em;margin-block:7px}h2{font-size:clamp(21px,3vw,27px);line-height:1.3}code{font-family:var(--mono);font-size:.91em}.intro{color:var(--muted)}
+.controls{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px 18px;margin:15px 0 10px}.choices{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.choices span{font-size:13px;color:var(--muted);margin-right:3px}.choices button{border:1px solid var(--line);background:var(--white);padding:3px 8px;min-height:36px;font-size:14px}.choices button[aria-pressed=true]{border-color:var(--violet);background:var(--lit);color:var(--violet);font-weight:700}
+.workspace{display:grid;grid-template-columns:minmax(0,1.33fr) minmax(0,1fr);background:var(--white);border:1px solid var(--line);border-radius:12px}.network,.inspector{min-width:0;padding:clamp(10px,2.5vw,25px)}.inspector{border-inline-start:1px solid var(--line);background:#fcfdff;border-radius:0 12px 12px 0}.stack{margin-top:8px}.node{border:1px solid var(--line);background:var(--white);padding:5px 6px;line-height:1.4;min-width:0}.node b,.node small{display:block}.node b{font-size:14px}.node small{font-size:11px;color:var(--muted);margin-top:1px;overflow-wrap:anywhere}.node:hover{border-color:var(--violet)}.node[aria-current=true]{outline:2px solid var(--violet);outline-offset:1px}.node[aria-current=true]:focus-visible{outline-width:3px;outline-offset:3px}.center{display:block;width:min(245px,100%);margin-inline:auto}.flow{height:13px;width:100%;display:block}.flow.fork,.flow.join{height:30px}.flow path{fill:none;stroke:var(--line);stroke-width:1.5;vector-effect:non-scaling-stroke}.flow path.live{stroke:var(--violet);stroke-width:2}.flow path.idle{stroke-dasharray:3 3}.experts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.experts .node{padding:5px 2px}.experts .active{background:var(--lit);color:var(--violet);border-color:var(--violet)}.experts .inactive{border-style:dashed}.legend{margin-top:9px;text-align:center}.caption{margin-bottom:4px}.description{margin-top:6px;color:var(--muted);font-size:14px}.formula{margin-top:9px;padding:6px 8px;background:var(--lit);border-left:3px solid var(--violet);color:#39236a;font:13px/1.55 var(--mono);overflow-wrap:anywhere}.value{margin-top:7px;font-size:14px;overflow-wrap:anywhere}.tab{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}.tab :is(th,td){border-bottom:1px solid var(--line);padding:4px 3px;text-align:left}.tab .picked{font-weight:700;background:#f1ecfc}.tab td{font-family:var(--mono)}.spec{margin:13px 0 0;display:flex;flex-wrap:wrap;gap:8px 20px;padding-top:9px;border-top:1px solid var(--line)}.counter strong{color:var(--ink);font-size:17px}.counter small{display:block}.rules{margin-top:14px}.rules summary{color:var(--violet);cursor:pointer;width:fit-content;font-weight:650}.rules pre{margin:6px 0;padding:9px;overflow-x:auto;background:var(--white);border:1px solid var(--line);font:13px/1.55 var(--mono)}.foot{margin-top:12px;font-size:13px;color:var(--muted)}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:720px){main{padding-top:18px}.workspace{grid-template-columns:1fr}.inspector{border-inline-start:0;border-top:1px solid var(--line);border-radius:0 0 12px 12px}.controls{gap:7px 12px}.choices button{padding-inline:6px}.flow.fork,.flow.join{height:22px}}
+@media(forced-colors:active){.node[aria-current=true]{outline:2px solid Highlight}.node.inactive{border-style:dashed}.experts .active{border-width:2px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<a href="../moe.md">阅读配套说明</a> · <a href="transformer-matrix-lab.html">回看「拆开 Transformer」</a>
+<h1>拆开 MoE</h1>
+<p class="intro">把原图中的「MLP + 残差」放大。<strong>每个专家都是一个独立的 MLP（多层感知机）</strong>，拥有自己的权重。路由器为注意力交出的每一行选专家；下面用四个手设参数的 MLP 演示。</p>
+</header>
+<noscript><p>交互算例需要 JavaScript；不用联网。不开 JavaScript 时可阅读<a href="../moe.md">配套说明</a>。</p></noscript>
+<div class="controls">
+<div class="choices" role="group" aria-label="选择 token"><span aria-hidden="true">跟踪 token</span><button type="button" data-token="0">法国</button><button type="button" data-token="1">的</button><button type="button" data-token="2">首都</button><button type="button" data-token="3">是</button></div>
+<div class="choices" role="group" aria-label="每个 token 运行的专家数"><span aria-hidden="true">每个 token 运行</span><button type="button" data-k="2">2 个专家</button><button type="button" data-k="4">4 个专家</button></div>
+</div>
+<div class="workspace">
+<section class="network" aria-labelledby="network-title">
+<h2 id="network-title">从注意力输出到下一层</h2>
+<div class="stack">
+<button type="button" class="node center" data-node="input"><b>输入 x</b><small id="input-label"></small></button>
+<svg class="flow" viewBox="0 0 400 13" preserveAspectRatio="none" aria-hidden="true"><path class="live" d="M200 0V13"/></svg>
+<button type="button" class="node center" data-node="router"><b>路由打分 → Top-k</b><small id="router-label"></small></button>
+<svg class="flow fork" id="fork" viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true"></svg>
+<div class="experts" id="experts"></div>
+<svg class="flow join" id="join" viewBox="0 0 400 30" preserveAspectRatio="none" aria-hidden="true"></svg>
+<button type="button" class="node center" data-node="merge"><b>加权合并</b><small id="merge-label"></small></button>
+<svg class="flow" viewBox="0 0 400 13" preserveAspectRatio="none" aria-hidden="true"><path class="live" d="M200 0V13"/></svg>
+<button type="button" class="node center" data-node="residual"><b>加回输入 x</b><small id="residual-label"></small></button>
+</div>
+<p class="legend">实线＝本轮执行；虚线＝本轮跳过。点任一节点查看算式。</p>
+<div class="spec" aria-label="本算例的参数统计">
+<div class="counter"><strong>40</strong> 个总参数<small>路由器 8 + 四个专家 32</small></div>
+<div class="counter"><strong id="active-count"></strong> 个单 token 激活参数<small id="active-formula"></small></div>
+</div>
+</section>
+<section class="inspector" aria-labelledby="detail-title">
+<p class="caption" id="detail-context"></p><h2 id="detail-title"></h2><div id="detail"></div>
+</section>
+</div>
+<span id="status" class="sr-only" role="status" aria-atomic="true"></span>
+<details class="rules">
+<summary>用伪代码看完整路径</summary>
+<pre tabindex="0" aria-label="MoE 前向计算伪代码"><code>scores = x @ W_router                # [1, 2] @ [2, 4] → [1, 4]
+ids = topk(scores, k)                 # 选专家，而不是选 token
+weights = softmax(scores[0, ids])     # 本例只在入选专家间归一化
+updates = [experts[e](x) for e in ids] # 只运行这 k 个 MLP
+f = sum(w * u for w, u in zip(weights, updates))
+y = x + f                            # [1, 2]，位置和宽度都不变</code></pre>
+</details>
+<p class="foot">这里只数路由器和专家矩阵，不包括注意力等其他组件。Top-4 只用于对照「所有专家都算」的开销，不等于把四个专家换成一个稠密 MLP。实际模型的门控归一化、激活和跨卡分发实现可以不同。</p>
+</main>
+<script>
+'use strict';
+const tokens=[['法国',[1,0]],['的',[0,1]],['首都',[3,2]],['是',[-1,2]]];
+const router=[[2,1,-1,0],[-.5,0,1,2]];
+const experts=[
+  {up:[[1,0],[0,1]],down:[[1,0],[0,.5]]},
+  {up:[[1,1],[0,1]],down:[[0,1],[1,0]]},
+  {up:[[-1,0],[0,1]],down:[[1,0],[0,1]]},
+  {up:[[1,0],[0,1]],down:[[0,1],[1,0]]}
+];
+const mul=(x,w)=>w[0].map((_,j)=>x.reduce((s,v,i)=>s+v*w[i][j],0));
+function route(x,k){
+  const scores=mul(x,router);
+  const ids=scores.map((_,e)=>e).sort((a,b)=>scores[b]-scores[a]||a-b).slice(0,k);
+  const exps=ids.map(e=>Math.exp(scores[e]-scores[ids[0]]));
+  const total=exps.reduce((a,b)=>a+b,0);
+  const paths=ids.map((id,j)=>{
+    const {up,down}=experts[id];
+    const u=mul(x,up), g=u.map(v=>Math.max(0,v)), f=mul(g,down);
+    const weight=exps[j]/total;
+    return {id,u,g,f,weight,part:f.map(v=>v*weight)};
+  });
+  const update=x.map((_,j)=>paths.reduce((s,p)=>s+p.part[j],0));
+  return {scores,paths,update,y:x.map((v,j)=>v+update[j])};
+}
+const $=id=>document.getElementById(id);
+const fmt=n=>String(+n.toFixed(3));
+const vec=r=>`[${r.map(fmt).join(', ')}]`;
+const mat=m=>`[${m.map(vec).join(', ')}]`;
+const pct=v=>`${(100*v).toFixed(2)}%`;
+const math=s=>`<p class="formula">${s}</p>`;
+const para=s=>`<p class="description">${s}</p>`;
+let token=0, k=2, node='router';
+$('experts').innerHTML=experts.map((_,e)=>`<button type="button" class="node" data-node="e${e}"><b>专家 ${e+1}</b><small>MLP</small><small id="expert-${e}"></small></button>`).join('');
+function table(headers,rows){
+  return `<table class="tab"><thead><tr>${headers.map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(([name,cols,picked])=>`<tr${picked?' class="picked"':''}><th scope="row">${name}</th>${cols.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+function drawWires(active){
+  const ns='http://www.w3.org/2000/svg';
+  for(const id of ['fork','join']){
+    const host=$(id);
+    const wires=experts.map((_,i)=>i).sort((a,b)=>Number(active.has(a))-Number(active.has(b))).map(e=>{
+      const x=50+100*e;
+      const path=document.createElementNS(ns,'path');
+      path.setAttribute('class',active.has(e)?'live':'idle');
+      path.setAttribute('d',id==='fork'?`M200 0 C200 17 ${x} 10 ${x} 30`:`M${x} 0 C${x} 20 200 13 200 30`);
+      return path;
+    });
+    host.replaceChildren(...wires);
+  }
+}
+function inspect(x,r,active){
+  let title, body;
+  if(node==='input'){
+    title='输入是当前 token 的一行';
+    body=para('这里从注意力子层的残差之后开始。普通 Transformer 会把这一行交给同一个 MLP；MoE 会先给这行选 MLP。')+math(`x = ${vec(x)}　[1 × 2]`)+para('每个入选专家都收到同一整行，不是把一行的两个数字拆给两个专家。');
+  }else if(node==='router'){
+    title='先给所有专家打分，再挑出 k 个';
+    body=para('路由器只算四个分数，并没有运行四个 MLP。本例用线性投影打分，在入选的专家间做 softmax。')+math(`x × W_router = ${vec(x)} × ${mat(router)} = ${vec(r.scores)}`)+table(['专家','分数','权重'],r.scores.map((s,e)=>[`专家 ${e+1}`,[fmt(s),active.has(e)?pct(active.get(e).weight):'跳过'],active.has(e)]))+para('权重分配给专家，不是注意力对历史 token 的权重。调成 4 个专家只是为了比较走过的路径。');
+  }else if(node==='merge'){
+    title='把同一行的专家结果加权相加';
+    body=para('每个运行的专家都返回一条同宽向量。把各自结果乘路由权重，再逐元素加起来；不拼接，也不把不同 token 相加。')+table(['入选专家','输出','权重','贡献'],r.paths.map(p=>[`专家 ${p.id+1}`,[vec(p.f),pct(p.weight),vec(p.part)],false]))+math(`f ≈ ${r.paths.map(p=>vec(p.part)).join(' + ')} ≈ ${vec(r.update)}`);
+  }else if(node==='residual'){
+    title='把改动加回原来的这一行';
+    body=para('与普通 Transformer 的 MLP 残差连接一样，加回的是这个子层的输入 x。结果仍属于当前 token，可以继续送到下一层。')+math(`y = x + f ≈ ${vec(x)} + ${vec(r.update)} ≈ ${vec(r.y)}`);
+  }else{
+    const e=Number(node.slice(1)), p=active.get(e);
+    title=`专家 ${e+1}：${p?'本轮运行':'本轮跳过'}`;
+    if(!p){
+      body=para(`路由分数是 ${fmt(r.scores[e])}，未进 Top-${k}。权重仍然存着，但这一步不执行该专家的两次矩阵乘法。换一个 token，可能就会选到它。`);
+    }else{
+      body=para(`入选权重 ${pct(p.weight)}。这是独立的 MLP，收到完整的 x，输出一条同宽的改动。`)+math(`u = x × W_up = ${vec(x)} × ${mat(experts[e].up)} = ${vec(p.u)}`)+math(`g = ReLU(u) = ${vec(p.g)}`)+math(`f = g × W_down = ${vec(p.g)} × ${mat(experts[e].down)} = ${vec(p.f)}`);
+    }
+  }
+  $('detail-title').textContent=title;
+  $('detail').innerHTML=body;
+}
+function render(announce=false){
+  const [label,x]=tokens[token], r=route(x,k);
+  const active=new Map(r.paths.map(p=>[p.id,p]));
+  for(const b of document.querySelectorAll('[data-token]'))b.setAttribute('aria-pressed',String(Number(b.dataset.token)===token));
+  for(const b of document.querySelectorAll('[data-k]'))b.setAttribute('aria-pressed',String(Number(b.dataset.k)===k));
+  for(const b of document.querySelectorAll('[data-node]')){
+    if(b.dataset.node===node)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');
+  }
+  $('input-label').textContent=`「${label}」 ${vec(x)}`;
+  $('router-label').textContent=`四个分数，运行 ${k} 个专家`;
+  for(const [e,b] of [...$('experts').children].entries()){
+    const p=active.get(e);
+    b.classList.toggle('active',Boolean(p));
+    b.classList.toggle('inactive',!p);
+    $(`expert-${e}`).textContent=p?`运行 ${pct(p.weight)}`:'跳过';
+  }
+  drawWires(active);
+  $('merge-label').textContent=`f ≈ ${vec(r.update)}`;
+  $('residual-label').textContent=`y ≈ ${vec(r.y)}`;
+  $('active-count').textContent=String(8+8*k);
+  $('active-formula').textContent=`路由器 8 + ${k} 个专家 × 8`;
+  $('detail-context').textContent=`正在跟踪「${label}」｜Top-${k}`;
+  inspect(x,r,active);
+  if(announce)$('status').textContent=`「${label}」运行${r.paths.map(p=>`专家 ${p.id+1}`).join('、')}。${$('detail-title').textContent}。`;
+}
+for(const b of document.querySelectorAll('[data-token], [data-k], [data-node]')){
+  b.addEventListener('click',()=>{
+    if(b.dataset.token!=null)token=Number(b.dataset.token);
+    if(b.dataset.k!=null)k=Number(b.dataset.k);
+    if(b.dataset.node!=null)node=b.dataset.node;
+    render(true);
+  });
+}
+render();
+</script>
+</body>
+</html>
