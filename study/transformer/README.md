@@ -8,6 +8,8 @@
 
 如果输入里还有图片，接着读[「拆开 VLM」](vlm.md)，或打开[互动流程图](demos/vlm-training-flow.html)对照同一输入序列和交叉注意力。
 
+想看一个 token 怎样在多个前馈网络之间选路，接着读[「拆开 MoE」](moe.md)，或打开[专家路由交互图](demos/moe-routing-lab.html)。
+
 ```text
 法国 / 的 / 首都 / 是
         ↓
