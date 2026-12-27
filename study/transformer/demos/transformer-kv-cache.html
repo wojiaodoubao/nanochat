@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KV Cache：从 10 行到 11 行</title>
+<style>
+:root{color-scheme:light;--paper:#eff5f5;--ink:#152f36;--muted:#405c63;--white:#fff;--line:#c5d8d8;--teal:#0f6458;--reuse:#eaf3f3;--new:#d9f3ed;--panel:#142d36;--code:#e9f5f8;--mono:ui-monospace,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:30px clamp(12px,4vw,36px) 32px}h1,h2,h3,p,figure,pre{margin:0}p{max-width:70ch}h1{font-size:clamp(29px,6vw,55px);line-height:1.13;letter-spacing:-.04em}h2{font-size:clamp(20px,3.6vw,27px);line-height:1.28}h3{font-size:16px}a{color:var(--teal);text-underline-offset:3px}code{font-family:var(--mono)}:is(a,summary,pre):focus-visible{outline:3px solid var(--teal);outline-offset:3px}.back{font-size:13px;display:inline-block;margin-bottom:8px}.lead{margin-top:8px;color:var(--muted)}section{margin-top:23px}section>p,.diagram>p{margin-top:5px;color:var(--muted)}
+.diagram{margin-top:15px;padding:12px clamp(9px,2.4vw,18px);background:var(--white);border:1px solid var(--line);border-radius:10px}.fork{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.branch{min-width:0;border:1px solid var(--line);border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:4px;text-align:center}.branch strong{font-size:14px}.branch small,.caption{font-size:12px;color:var(--muted)}.slot{border-radius:4px;padding:4px 2px;overflow-wrap:anywhere;font:12px/1.5 var(--mono)}.now{background:var(--new);color:#104d44}.past{background:var(--reuse);color:#334d54}.local{background:#f4f7f7;color:var(--muted);border:1px dashed var(--line)}.input{width:fit-content;margin:10px auto 0;padding:4px 8px;text-align:center;background:var(--new);border-radius:5px;color:#104d44}.wire{display:block;width:100%;height:20px;fill:none;stroke:#639088}.result{margin-top:9px;border-left:3px solid var(--teal);background:#f1f8f7;padding:6px 9px;font-size:14px}.result strong{color:var(--teal)}
+figure{margin-top:9px;background:var(--panel);color:var(--code);border-radius:7px;overflow:hidden}figcaption{padding:5px 9px;border-bottom:1px solid #526b73;color:#bce1dd;font-size:13px}pre{padding:10px;overflow-x:auto;font:13px/1.55 var(--mono);tab-size:4}pre code{font:inherit}pre:focus-visible{outline-color:#bce1dd;outline-offset:-3px}.tip{font-size:13px}.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:9px}.split article{border-top:2px solid var(--line);padding-top:5px}.split p{font-size:14px;color:var(--muted)}details{margin-top:11px;border-top:1px solid var(--line)}summary{cursor:pointer;padding:7px 0 2px;color:var(--teal);font-weight:700}details p{margin-top:4px}.end{font-size:13px;margin-top:16px;color:var(--muted)}
+@media(max-width:550px){main{padding-top:18px}body{font-size:14px}.fork{gap:4px}.branch{padding:4px 2px}.branch strong{font-size:12px}.branch small,.slot{font-size:11px}.split{grid-template-columns:1fr}.diagram>p,.result{font-size:13px}pre{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<a class="back" href="transformer-matrix-flow.html">对照原来的 PyTorch 前向计算</a>
+<h1>KV Cache：从 10 行到 11 行</h1>
+<p class="lead">你的拼接思路对，但<strong>只拼 K 和 V，不拼 Q</strong>。逻辑上的上下文多了一行；有缓存时，真正送进每层重新计算的只有新增的那一行。</p>
+</header>
+<section class="diagram" aria-labelledby="diagram-title">
+<h2 id="diagram-title">第 11 个 token 进来时，一个头在做什么？</h2>
+<p>第一次把 10 个 token 送进模型（<strong>prefill</strong>），每层的每个头都算出 Q、K、V，用完 Q 后，只留该层该头的 10 行 K 和 V。选出第 11 个 token 后，下一次前向（<strong>decode</strong>）才把它送进来，预测第 12 个。</p>
+<div class="input"><strong>第 11 个位置的本层输入</strong> <code>x [1, d_model]</code></div>
+<svg class="wire" viewBox="0 0 600 20" preserveAspectRatio="none" aria-hidden="true"><path d="M300 0V8H100V20 M300 8H500V20 M300 8V20" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>
+<div class="fork">
+<div class="branch"><strong>× W_Q</strong><div class="slot now">q [1, d_k]</div><small>本轮拿它打分</small><div class="slot local">不保存旧 Q</div></div>
+<div class="branch"><strong>× W_K</strong><div class="slot now">k [1, d_k]</div><small>沿 token 轴追加</small><div class="slot past">旧 K · 10 行</div><div class="slot now">新 k · 第 11 行</div></div>
+<div class="branch"><strong>× W_V</strong><div class="slot now">v [1, d_v]</div><small>沿 token 轴追加</small><div class="slot past">旧 V · 10 行</div><div class="slot now">新 v · 第 11 行</div></div>
+</div>
+<p class="result"><strong>本轮只算一行输出：</strong><code>q × K.T → 11 个分数 → softmax → 权重 × V → 1 行</code>。第 11 行能看前 10 个位置，也能看自己；新 k、v 因此要先纳入本轮计算。</p>
+</section>
+<section aria-labelledby="head-title">
+<h2 id="head-title">把原来的注意力改成只算一行</h2>
+<p>这里沿用无批次维的矩阵写法。<code>d_k</code> 是 Q 和 K 的长度，<code>d_v</code> 是 V 的长度。<code>past_kv</code> 已经由同一个序列的前 10 个位置填好。</p>
+<figure><figcaption>一个注意力头 · PyTorch 写法</figcaption><pre tabindex="0" aria-label="单头增量注意力代码"><code id="head-code">import torch
+
+
+def decode_head(x, W_Q, W_K, W_V, past_kv):
+    K_old, V_old = past_kv              # [10, d_k]、[10, d_v]
+    q = x @ W_Q                        # [1, d_k]，只用本轮
+    k = x @ W_K                        # [1, d_k]
+    v = x @ W_V                        # [1, d_v]
+
+    K = torch.cat([K_old, k], dim=0)    # [11, d_k]
+    V = torch.cat([V_old, v], dim=0)    # [11, d_v]
+
+    S = (q @ K.T) / (q.shape[-1] ** 0.5)  # [1, 11]
+    A = S.softmax(dim=-1)                 # 11 个位置一起归一化
+    O = A @ V                            # [1, d_v]
+    return O, (K, V)                     # 下轮只复用 K、V</code></pre></figure>
+<p class="tip">单 token、无填充且只传入截至当前的 K/V 时，没有未来列，不用再加三角掩码。若一次追加多行，就仍要屏蔽其中的未来位置。<code>cat</code> 是教学写法；实际引擎可以写入预分配的槽位，不必每次复制整段缓存。</p>
+<details>
+<summary>用几组简单数字核对「仍然会读旧 K/V」</summary>
+<p>设 <code>d_k = 1</code>，新查询 <code>q = 1</code>。前 10 个 K 都是 <code>0</code>，新 k 是 <code>ln(2)</code>。评分取指数后是十个 <code>1</code> 加一个 <code>2</code>，所以每个旧位置权重是 <code>1/12</code>，新位置是 <code>2/12</code>。</p>
+<p>若旧 V 都是 <code>[1, 0]</code>，新 v 是 <code>[0, 3]</code>，输出便是 <code>10 × (1/12) × [1, 0] + (2/12) × [0, 3] = [5/6, 1/2]</code>。旧 K/V 没有重算，但旧 V 仍参与了这次新的加权。</p>
+</details>
+</section>
+<section aria-labelledby="layers-title">
+<h2 id="layers-title">一行怎样穿过整台 Transformer？</h2>
+<p>第 1 层的 <code>x</code> 来自第 11 个 token 的嵌入和正确的位置信息；第 2 层的 <code>x</code> 是第 1 层对同一个位置的输出。每层读取自己的缓存，不能拿第 1 层的 K/V 给第 2 层用。</p>
+<figure><figcaption>整网增量前向 · 接在上段代码后</figcaption><pre tabindex="0" aria-label="多层带缓存前向计算代码"><code id="layers-code">def decode_one(x, layers, cache, W_vocab, b):
+    new_cache = []
+    for (heads, W_O, W1, W2), layer_kv in zip(layers, cache):
+        outputs, updated_heads = [], []
+        for (W_Q, W_K, W_V), old_kv in zip(heads, layer_kv):
+            O, updated_kv = decode_head(x, W_Q, W_K, W_V, old_kv)
+            outputs.append(O)
+            updated_heads.append(updated_kv)
+
+        C = torch.cat(outputs, dim=-1)  # 同一位置的各头结果横拼
+        R = x + C @ W_O
+        x = R + (R @ W1).relu() @ W2    # 下一层仍只收到一行
+        new_cache.append(updated_heads)
+
+    logits = x @ W_vocab + b            # [1, 词表大小]，预测下一个 token
+    return logits, new_cache</code></pre></figure>
+<p class="tip">与前一页的玩具模型一样，代码省略归一化。如果使用 RoPE，要按新 token 的实际位置旋转 q、k，然后再把旋转后的 k 写入缓存。</p>
+</section>
+<section aria-labelledby="savings-title">
+<h2 id="savings-title">为什么结果没变？到底省了什么？</h2>
+<p>因果掩码保证：第 1～10 个位置都看不到第 11 个。因此，只要旧 token、位置编号和权重不变，旧位置在<strong>各层</strong>的 K/V 都不变。旧 Q 只负责算旧位置的输出；第 11 行打分时用的是自己的 q，不会读取任何旧 Q。</p>
+<div class="split">
+<article><h3>整段重算</h3><p>每层给 11 行重新做投影、注意力和 MLP。数学上的分数表是 <code>[11, 11]</code>，最后只取第 11 行的结果来预测。</p></article>
+<article><h3>使用 KV Cache</h3><p>每层只新算第 11 行的投影、注意力输出和 MLP，分数表只有 <code>[1, 11]</code>。与整段重算的第 11 行等价（浮点舍入可能有微小差异）。</p></article>
+</div>
+<p class="end">缓存用存储换计算：省掉旧位置的重复前向，不是省掉新位置对历史的注意力。在这里的全量注意力中，历史越长，单步仍要读取越多 K/V。</p>
+</section>
+</main>
+</body>
+</html>
